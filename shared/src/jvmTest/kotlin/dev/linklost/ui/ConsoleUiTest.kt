@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import dev.linklost.core.console.ConsoleAction
@@ -182,6 +183,29 @@ class ConsoleUiTest {
                     .single()
             assertEquals(2, cmd.droneId.number)
             onNodeWithText("Sent · awaiting acknowledgement").performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun enterActivatesAKeyboardFocusedButton() =
+        runComposeUiTest {
+            val controller = ConsoleController(ConsoleSimulation(), TickClock { awaitCancellation() })
+            setContent { LinkLostConsole(controller) }
+            waitForIdle()
+            steps(controller, 10)
+            onNodeWithTag("console-root").performKeyInput { pressKey(Key.Two) }
+            onNodeWithTag("toggle-theme").requestFocus()
+            onNodeWithTag("toggle-theme").performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            onNodeWithText("Day").assertIsDisplayed()
+        }
+
+    @Test
+    fun mapControlsAreNamedForScreenReaders() =
+        runComposeUiTest {
+            setContent { LinkLostTheme { ConsoleScreen(ConsoleSimulation().advanceBy(1_000), ConsoleUiState(introDismissed = true), {}) } }
+            for (name in listOf("Zoom in", "Zoom out", "Fit the whole map")) {
+                onNode(hasText(name) and hasClickAction()).assertIsDisplayed()
+            }
         }
 
     @Test

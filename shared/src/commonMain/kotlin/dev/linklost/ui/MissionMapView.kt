@@ -266,9 +266,14 @@ fun MissionMapView(
                 "+",
                 { camera = cam().zoomAt(ZOOM_STEP, size.width / 2, size.height / 2, size.width, size.height) },
                 emphasis = Emphasis.Secondary,
+                spoken = "Zoom in",
             )
-            LlButton("−", { camera = cam().zoomAt(1 / ZOOM_STEP, size.width / 2, size.height / 2, size.width, size.height) })
-            LlButton("Fit", { camera = null })
+            LlButton(
+                "−",
+                { camera = cam().zoomAt(1 / ZOOM_STEP, size.width / 2, size.height / 2, size.width, size.height) },
+                spoken = "Zoom out",
+            )
+            LlButton("Fit", { camera = null }, spoken = "Fit the whole map")
         }
         if (size.width > 0f) {
             // The canvas is one picture to a screen reader, so every drone also gets its own node where it is drawn. Pointer
