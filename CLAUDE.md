@@ -5,7 +5,7 @@ This file and `CLAUDE.md` contain the same rules. Change both or neither.
 Link Lost is a **simulation** of an operator console. It has no weapons, no targeting, no real
 vehicles and no real company branding. Keep it that way.
 
-## Hard rules (enforced by `./gradlew designRules` and ktlint)
+## Hard rules (`./gradlew designRules` enforces 1, 2, 4 (as copy), 5, 6 and the token floors; 3 by types and `DataHonestyTest`)
 
 1. **No raw colours or dp/sp outside `:designsystem`.** UI code asks for a `Tone`, `TextRole`
    or a `LinkLost.*` token. New values go into `design-tokens/tokens.json` first.
@@ -15,7 +15,7 @@ vehicles and no real company branding. Keep it that way.
    shown with colour, line style, an icon and words ("Last seen mm:ss"). Colour is never the only cue.
 4. **Never show command success before `Acknowledged`.** Use `CommandStatus.style()`.
 5. **No modal dialogs.** Decisions go into the decision queue beside the map.
-6. Glove density: every clickable node is at least 56 dp (use `Modifier.interactive`, which enforces it).
+6. Glove density: every clickable node is at least 56 dp (use `Modifier.interactive`, which enforces it). Text is at least 12 sp; there is no `TextStyle` or `fontSize` outside `:designsystem`.
 
 ## Quality bar
 

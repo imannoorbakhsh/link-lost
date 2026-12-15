@@ -32,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -470,8 +469,7 @@ private class MapDrawContext(
             if (i == 0) fence.moveTo(p.x, p.y) else fence.lineTo(p.x, p.y)
         }
         fence.close()
-        val dashes = PathEffect.dashPathEffect(floatArrayOf(8 * density, 6 * density))
-        drawPath(fence, palette.warn, style = Stroke(hairline, pathEffect = dashes))
+        drawPath(fence, palette.warn, style = Stroke(hairline, pathEffect = LineStyle.Fence.pathEffect(density)))
         drawHome(screen(map.home), palette)
     }
 
@@ -501,11 +499,12 @@ private class MapDrawContext(
     ) = with(scope) {
         val next = d.nextWaypoint.bestValue
         val ink = if (selected) palette.muted else palette.muted.copy(alpha = 0.5f)
-        val half = 4 * density
+        val half = LinkLost.spacing.xs.toPx()
+        val dashed = LineStyle.Dashed.pathEffect(density)
         d.route.indices.forEach { i ->
             val a = screen(d.route[i])
             val b = screen(d.route[(i + 1) % d.route.size])
-            drawLine(ink, a, b, hairline, pathEffect = LineStyle.Dashed.pathEffect(density))
+            drawLine(ink, a, b, hairline, pathEffect = dashed)
         }
         d.route.forEachIndexed { i, w ->
             val isNext = selected && i == next && d.position.kind != EpistemicKind.Lost
@@ -730,27 +729,14 @@ private class MapDrawContext(
         val pts = draft.waypoints.map { screen(it) }
         if (pts.size > 1) pts.indices.forEach { i -> drawLine(palette.accent, pts[i], pts[(i + 1) % pts.size], regular) }
         val outside = draft.outside(geofence).toSet()
+        val half = LinkLost.spacing.sm.toPx()
         pts.forEachIndexed { i, p ->
             val tone = if (i in outside) Tone.Danger else Tone.Accent
-            val half = 8 * density
+            val isSelected = i == draft.selected
             val corner = p - Offset(half, half)
-            drawRect(if (i == draft.selected) palette.selected else palette.map, corner, Size(half * 2, half * 2))
-            drawRect(
-                palette.color(tone),
-                corner,
-                Size(half * 2, half * 2),
-                style =
-                    Stroke(
-                        if (i ==
-                            draft.selected
-                        ) {
-                            regular * 2
-                        } else {
-                            regular
-                        },
-                    ),
-            )
-            val number = measure(Run("${i + 1}", text.valueSmall, if (i == draft.selected) Tone.Text else tone))
+            drawRect(if (isSelected) palette.selected else palette.map, corner, Size(half * 2, half * 2))
+            drawRect(palette.color(tone), corner, Size(half * 2, half * 2), style = Stroke(if (isSelected) regular * 2 else regular))
+            val number = measure(Run("${i + 1}", text.valueSmall, if (isSelected) Tone.Text else tone))
             drawText(number, topLeft = p - Offset(number.size.width / 2f, number.size.height / 2f))
         }
     }

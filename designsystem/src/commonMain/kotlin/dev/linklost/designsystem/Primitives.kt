@@ -71,6 +71,9 @@ enum class LineStyle(
 
     /** Long dashes: heavy enough to read as an alarm outline, but still different from [Solid] without colour. */
     LongDash(listOf(10f, 3f)),
+
+    /** The geofence: a limit, not a state, so its dashes are long and its gaps wide. Always named on the map. */
+    Fence(listOf(10f, 6f)),
 }
 
 fun LineStyle.pathEffect(unitPx: Float): PathEffect? =
