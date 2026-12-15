@@ -196,7 +196,7 @@ internal fun GuideBanner(
                     modifier = Modifier.testTag("intro-text"),
                 )
                 LlButton(
-                    "Run 50-second scenario",
+                    "Run ${GuidedScenario.durationMs / 1_000}-second scenario",
                     { onIntent(UiIntent.RunScenario(s.nowMs)) },
                     emphasis = Emphasis.Primary,
                     glyph = Glyph.Play,
@@ -262,7 +262,7 @@ internal fun ChaosDrawer(
                 onIntent(UiIntent.RunScenario(s.nowMs, ScenarioSteps(script)))
             }, glyph = Glyph.Play, modifier = Modifier.testTag("run-scenario-${script.name}"))
         }
-        LlButton("Drop link 30 s", {
+        LlButton("Drop link ${ChaosDefaults.LINK_DROP_MS / 1_000} s", {
             onIntent(UiIntent.Chaos(ConsoleAction.DropLink))
         }, glyph = Glyph.LinkOff, modifier = Modifier.testTag("chaos-drop"))
         LlButton(
@@ -273,7 +273,7 @@ internal fun ChaosDrawer(
         )
         val latencyOn = s.latencyMs > ChaosDefaults.BASE_LATENCY_MS
         LlButton(
-            if (latencyOn) "Remove latency" else "Add latency +2.5 s",
+            if (latencyOn) "Remove latency" else "Add latency +${ChaosDefaults.EXTRA_LATENCY_MS / 1_000.0} s",
             { onIntent(UiIntent.Chaos(ConsoleAction.SetExtraLatency(!latencyOn))) },
             glyph = Glyph.Clock,
             modifier = Modifier.testTag("chaos-latency"),
