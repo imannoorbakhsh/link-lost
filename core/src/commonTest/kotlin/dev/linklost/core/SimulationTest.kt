@@ -1,0 +1,312 @@
+package dev.linklost.core
+
+import dev.linklost.core.command.CommandKind
+import dev.linklost.core.command.CommandLifecycle
+import dev.linklost.core.command.CommandStatus
+import dev.linklost.core.console.ChaosDefaults
+import dev.linklost.core.console.ConsoleAction
+import dev.linklost.core.console.ConsoleController
+import dev.linklost.core.console.ConsoleSimulation
+import dev.linklost.core.console.ConsoleSnapshot
+import dev.linklost.core.console.DecisionChoice
+import dev.linklost.core.console.DelayTickClock
+import dev.linklost.core.epistemic.Epistemic
+import dev.linklost.core.epistemic.EpistemicKind
+import dev.linklost.core.epistemic.kind
+import dev.linklost.core.model.DroneId
+import dev.linklost.core.model.DroneMode
+import dev.linklost.core.model.Vec2
+import dev.linklost.core.sim.CommandReply
+import dev.linklost.core.sim.CommandUplink
+import dev.linklost.core.sim.Scenario
+import dev.linklost.core.sim.SimEngine
+import dev.linklost.core.sim.World
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SimulationTest {
+    private val kestrel = DroneId(1)
+    private val plover = DroneId(4)
+
+    private fun ConsoleSimulation.runUntil(ms: Long): ConsoleSnapshot {
+        while (snapshot.nowMs < ms) tick()
+        return snapshot
+    }
+
+    private fun ConsoleSnapshot.statusOf(id: String) = commands.first { it.id == id }.status
+
+    @Test
+    fun runsAtTenHertzWithFourDrones() {
+        val sim = ConsoleSimulation()
+        assertEquals(100, sim.tick().nowMs)
+        assertEquals(4, sim.snapshot.drones.size)
+    }
+
+    @Test
+    fun sameSeedAndInputsGiveIdenticalRuns() {
+        fun run(seed: Long): ConsoleSnapshot {
+            val sim = ConsoleSimulation(seed)
+            sim.runUntil(5_000)
+            sim.dispatch(ConsoleAction.SetGnssJammed(true))
+            sim.dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+            return sim.runUntil(30_000)
+        }
+        assertEquals(run(11), run(11))
+        assertNotEquals(run(11).drones.map { it.position }, run(12).drones.map { it.position })
+    }
+
+    @Test
+    fun normalOperationIsVerified() {
+        val s = ConsoleSimulation().runUntil(1_000)
+        for (d in s.drones) {
+            assertEquals(EpistemicKind.Verified, d.position.kind, d.callsign)
+            assertEquals(EpistemicKind.Verified, d.batteryPct.kind, d.callsign)
+        }
+    }
+
+    @Test
+    fun linkDropTurnsTelemetryStaleThenAddsRecoveryCardAtThirtySeconds() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(5_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        val dropped = sim.tick()
+        assertTrue(!dropped.link.up)
+        val lastRx = dropped.drone(kestrel)!!.lastReceivedAtMs!!
+        val lastMeasured = dropped.drone(kestrel)!!.batteryPct.lastSeenAtMs!!
+
+        val stale = sim.runUntil(lastMeasured + 2_000)
+        assertEquals(EpistemicKind.Stale, stale.drone(kestrel)!!.batteryPct.kind)
+        assertEquals(EpistemicKind.Extrapolated, stale.drone(kestrel)!!.position.kind)
+
+        val before = sim.runUntil(lastRx + 29_900)
+        assertTrue(before.decisions.none { it.id.startsWith("link-") }, "no card before 30 s")
+        val at = sim.runUntil(lastRx + 30_000)
+        val cards = at.decisions.filter { it.id.startsWith("link-") }
+        assertEquals(4, cards.size, "one recovery card per drone")
+        assertTrue(cards.first { it.droneId == kestrel }.choices.contains(DecisionChoice.Issue(CommandKind.ReturnHome)))
+    }
+
+    @Test
+    fun linkReturnsAfterThirtySecondsAndTelemetryRecovers() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        sim.tick()
+        val restored = sim.runUntil(1_100 + ChaosDefaults.LINK_DROP_MS + 1_000)
+        assertTrue(restored.link.up)
+        assertEquals(EpistemicKind.Verified, restored.drone(kestrel)!!.position.kind)
+    }
+
+    @Test
+    fun telemetryIsLostAfterSixtySecondsWithoutData() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        val measured =
+            sim
+                .tick()
+                .drone(kestrel)!!
+                .batteryPct.lastSeenAtMs!!
+        sim.runUntil(25_000)
+        sim.dispatch(ConsoleAction.DropLink) // extend the outage
+        sim.runUntil(50_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        assertEquals(
+            EpistemicKind.Stale,
+            sim
+                .runUntil(measured + 59_900)
+                .drone(kestrel)!!
+                .batteryPct.kind,
+        )
+        val lost = sim.runUntil(measured + 60_000).drone(kestrel)!!
+        assertEquals(EpistemicKind.Lost, lost.batteryPct.kind)
+        assertEquals(EpistemicKind.Lost, lost.position.kind)
+    }
+
+    @Test
+    fun gnssJamExtrapolatesWithGrowingRingThatContainsTheTruth() {
+        val sim = ConsoleSimulation(3)
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.SetGnssJammed(true))
+        var lastRadius = 0.0
+        for (t in 6_000L..120_000L step 5_000) {
+            val snap = sim.runUntil(t)
+            for (truth in sim.currentWorld.drones) {
+                val est = assertIs<Epistemic.Extrapolated<Vec2>>(snap.drone(truth.id)!!.position)
+                // Operator's ring must contain the drone's real position (INS drift < uncertainty growth).
+                assertTrue(truth.position.distanceTo(est.value) <= est.uncertaintyM, "${truth.callsign} inside ring at $t")
+            }
+            val radius = assertIs<Epistemic.Extrapolated<Vec2>>(snap.drone(kestrel)!!.position).uncertaintyM
+            assertTrue(radius > lastRadius, "radius grows")
+            lastRadius = radius
+        }
+    }
+
+    @Test
+    fun commandIsNeverAcknowledgedBeforeTheReplyArrives() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+        val sentAt = sim.tick()
+        assertEquals(CommandStatus.Sent, sentAt.statusOf("C1"))
+        val roundTrip = 2 * ChaosDefaults.BASE_LATENCY_MS
+        sim.runUntil(sentAt.nowMs + roundTrip - 100)
+        assertEquals(CommandStatus.Sent, sim.snapshot.statusOf("C1"))
+        val acked = sim.runUntil(sentAt.nowMs + roundTrip)
+        assertEquals(CommandStatus.Acknowledged, acked.statusOf("C1"))
+        assertEquals(DroneMode.Hold, (sim.runUntil(acked.nowMs + 300).drone(kestrel)!!.mode as Epistemic.Verified).value)
+    }
+
+    @Test
+    fun withoutLinkCommandStaysQueuedThenTimesOutAtTwentySecondsAndNeverFires() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        sim.dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.ReturnHome))
+        val issuedAt =
+            sim
+                .tick()
+                .commands
+                .single()
+                .createdAtMs
+        assertEquals(CommandStatus.Queued, sim.runUntil(issuedAt + 19_900).statusOf("C1"))
+        val expired = sim.runUntil(issuedAt + 20_000)
+        assertEquals(CommandStatus.TimedOut, expired.statusOf("C1"))
+        assertTrue(expired.decisions.any { it.id == "cmd-C1" })
+        // Link returns at 30 s: the old command must not be sent or executed.
+        val after = sim.runUntil(issuedAt + 35_000)
+        assertTrue(after.link.up)
+        assertEquals(CommandStatus.TimedOut, after.statusOf("C1"))
+        assertEquals(DroneMode.Route, (after.drone(kestrel)!!.mode as Epistemic.Verified).value)
+    }
+
+    @Test
+    fun queuedCommandIsSentWhenLinkReturnsBeforeExpiry() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        sim.dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+        sim.runUntil(10_000)
+        assertEquals(CommandStatus.Queued, sim.snapshot.statusOf("C1"))
+        sim.dispatch(ConsoleAction.ResetChaos)
+        assertEquals(CommandStatus.Sent, sim.tick().statusOf("C1"))
+        assertEquals(CommandStatus.Acknowledged, sim.runUntil(11_000).statusOf("C1"))
+    }
+
+    @Test
+    fun sentCommandWithoutReplyTimesOutAfterAckTimeout() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+        val sentAt = sim.tick().nowMs
+        sim.dispatch(ConsoleAction.DropLink) // uplink is lost with the link
+        sim.runUntil(sentAt + CommandLifecycle.ACK_TIMEOUT_MS - 100)
+        assertEquals(CommandStatus.Sent, sim.snapshot.statusOf("C1"))
+        assertEquals(CommandStatus.TimedOut, sim.runUntil(sentAt + CommandLifecycle.ACK_TIMEOUT_MS).statusOf("C1"))
+    }
+
+    @Test
+    fun refusedCommandFailsAndCanBeRetriedFromItsCard() {
+        val sim = ConsoleSimulation()
+        sim.runUntil(1_000)
+        sim.dispatch(ConsoleAction.IssueCommand(plover, CommandKind.ResumeRoute))
+        val failed = sim.runUntil(2_000)
+        val c1 = failed.commands.first { it.id == "C1" }
+        assertEquals(CommandStatus.Failed, c1.status)
+        assertTrue(c1.failureReason!!.contains("battery"))
+        val card = failed.decisions.first { it.id == "cmd-C1" }
+        sim.dispatch(ConsoleAction.ResolveDecision(card.id, DecisionChoice.Retry("C1")))
+        val retried = sim.tick()
+        assertEquals("C1", retried.commands.first { it.id == "C2" }.retryOf)
+        assertTrue(retried.decisions.none { it.id == "cmd-C1" })
+    }
+
+    @Test
+    fun lowBatteryCardIsRaisedOnceAndResolvingIssuesTheCommand() {
+        val sim = ConsoleSimulation()
+        val s = sim.runUntil(1_000)
+        val card = s.decisions.single { it.id == "battery-4" }
+        sim.dispatch(ConsoleAction.ResolveDecision(card.id, DecisionChoice.Issue(CommandKind.ReturnHome)))
+        val after = sim.runUntil(2_000)
+        assertTrue(after.decisions.none { it.id == "battery-4" }, "resolved and not re-raised")
+        assertEquals(CommandKind.ReturnHome, after.latestCommand(plover)!!.kind)
+        assertEquals(CommandStatus.Acknowledged, after.latestCommand(plover)!!.status)
+    }
+
+    @Test
+    fun droneRefusesACommandThatArrivesAfterItsExpiry() {
+        var w = Scenario.initialWorld(1)
+        repeat(10) { w = SimEngine.step(w, listOf()) }
+        val stale = CommandLifecycle.markSent(CommandLifecycle.create("C1", kestrel, CommandKind.ReturnHome, w.nowMs - 19_950), w.nowMs - 1)
+        w = w.copy(ground = w.ground.copy(commands = listOf(stale)), inFlight = listOf(CommandUplink(w.nowMs + World.TICK_MS, stale)))
+        repeat(5) { w = SimEngine.step(w, listOf()) }
+        assertEquals(DroneMode.Route, w.drone(kestrel).mode, "expired command never executes")
+        assertEquals(
+            CommandStatus.Failed,
+            w.ground.commands
+                .single()
+                .status,
+        )
+    }
+
+    @Test
+    fun lateReplyToATimedOutCommandIsIgnored() {
+        var w = Scenario.initialWorld(1)
+        repeat(10) { w = SimEngine.step(w, listOf()) }
+        val sent = CommandLifecycle.markSent(CommandLifecycle.create("C1", kestrel, CommandKind.HoldPosition, 0), 100)
+        val timedOut = CommandLifecycle.markTimedOut(sent, 900, "no ack")
+        w = w.copy(ground = w.ground.copy(commands = listOf(timedOut)), inFlight = listOf(CommandReply(w.nowMs + 100, "C1", true, null)))
+        w = SimEngine.step(w, listOf())
+        assertEquals(
+            CommandStatus.TimedOut,
+            w.ground.commands
+                .single()
+                .status,
+        )
+    }
+
+    @Test
+    fun resetChaosClearsEverything() {
+        val sim = ConsoleSimulation()
+        sim.dispatch(ConsoleAction.DropLink)
+        sim.dispatch(ConsoleAction.SetGnssJammed(true))
+        sim.dispatch(ConsoleAction.SetExtraLatency(true))
+        val chaos = sim.tick()
+        assertTrue(!chaos.link.up && chaos.gnss.jammed && chaos.latencyMs > ChaosDefaults.BASE_LATENCY_MS)
+        sim.dispatch(ConsoleAction.ResetChaos)
+        val calm = sim.tick()
+        assertTrue(calm.link.up)
+        assertTrue(!calm.gnss.jammed)
+        assertNull(calm.link.downSinceMs)
+        assertEquals(ChaosDefaults.BASE_LATENCY_MS, calm.latencyMs)
+    }
+
+    @Test
+    fun extraLatencyMakesTelemetryStale() {
+        val sim = ConsoleSimulation()
+        sim.dispatch(ConsoleAction.SetExtraLatency(true))
+        val s = sim.runUntil(10_000)
+        assertEquals(EpistemicKind.Stale, s.drone(kestrel)!!.batteryPct.kind)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun controllerTicksOnTheInjectedClock() =
+        runTest {
+            val controller = ConsoleController(ConsoleSimulation(), DelayTickClock())
+            val job = launch { controller.run() }
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(1_000, controller.state.value.nowMs)
+            job.cancel()
+        }
+}

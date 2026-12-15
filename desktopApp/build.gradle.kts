@@ -31,3 +31,16 @@ compose.desktop {
         }
     }
 }
+
+tasks.register<JavaExec>("screenshots") {
+    group = "documentation"
+    description = "Renders the console in every documented state into docs/screenshots."
+    mainClass.set("dev.linklost.ScreenshotsKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    args(
+        rootProject.layout.projectDirectory
+            .dir("docs/screenshots")
+            .asFile.absolutePath,
+    )
+}

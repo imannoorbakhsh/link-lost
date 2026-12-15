@@ -1,0 +1,207 @@
+package dev.linklost.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import dev.linklost.core.console.ConsoleAction
+import dev.linklost.core.console.ConsoleController
+import dev.linklost.core.console.ConsoleSimulation
+import dev.linklost.core.console.ConsoleSnapshot
+import dev.linklost.core.console.TickClock
+import dev.linklost.designsystem.DensityMode
+import dev.linklost.designsystem.LinkLost
+import dev.linklost.designsystem.LinkLostTheme
+import kotlinx.coroutines.awaitCancellation
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/** Spec requirement for glove mode (WCAG-style large targets), in dp. */
+private const val GLOVE_MIN_TARGET_DP = 56f
+
+@OptIn(ExperimentalTestApi::class)
+class ConsoleUiTest {
+    private fun tagPrefix(prefix: String) =
+        SemanticsMatcher("testTag starts with $prefix") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+        }
+
+    private fun ComposeUiTest.count(m: SemanticsMatcher) = onAllNodes(m).fetchSemanticsNodes().size
+
+    private fun snapshotAfterLinkDrop(lostForMs: Long): ConsoleSnapshot {
+        val sim = ConsoleSimulation()
+        sim.advanceBy(5_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        return sim.advanceBy(lostForMs)
+    }
+
+    /** Console wired to a controller that only moves when the test calls step(). */
+    private fun ComposeUiTest.liveConsole(
+        controller: ConsoleController,
+        density: DensityMode = DensityMode.Desktop,
+    ) {
+        setContent {
+            val snap by controller.state.collectAsState()
+            var ui by remember { mutableStateOf(ConsoleUiState(density = density)) }
+            LinkLostTheme(density = ui.density) {
+                ConsoleScreen(snap, ui, { intent ->
+                    val r = ui.reduce(intent)
+                    ui = r.state
+                    r.actions.forEach(controller::dispatch)
+                })
+            }
+        }
+    }
+
+    private fun ComposeUiTest.steps(
+        controller: ConsoleController,
+        n: Int,
+    ) {
+        repeat(n) { runOnIdle { controller.step() } }
+        waitForIdle()
+    }
+
+    @Test
+    fun linkDropRendersStaleAndExtrapolatedEverywhere() =
+        runComposeUiTest {
+            val snap = snapshotAfterLinkDrop(5_000)
+            setContent { LinkLostTheme { ConsoleScreen(snap, ConsoleUiState(), {}) } }
+            onNodeWithTag("link-down").assertIsDisplayed()
+            assertEquals(0, count(hasTestTagExactly("epistemic-Verified")), "nothing may look live")
+            assertTrue(count(hasTestTagExactly("epistemic-Extrapolated")) >= 4, "every drone position is extrapolated")
+            assertTrue(count(hasText("Stale · Last seen", substring = true)) >= 1, "stale telemetry says so in words")
+            assertTrue(count(hasText("Extrapolated ±", substring = true)) >= 1, "position shows its uncertainty")
+            assertEquals(0, count(tagPrefix("decision-link-")), "no recovery card before 30 s")
+        }
+
+    @Test
+    fun recoveryCardAppearsAfterThirtySecondsOfLostLink() =
+        runComposeUiTest {
+            val snap = snapshotAfterLinkDrop(31_000)
+            setContent { LinkLostTheme { ConsoleScreen(snap, ConsoleUiState(), {}) } }
+            assertEquals(4, count(tagPrefix("decision-link-")))
+            onNodeWithText("Next:", substring = true).assertIsDisplayed()
+        }
+
+    private fun hasTestTagExactly(tag: String) =
+        SemanticsMatcher("testTag == $tag") { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+    @Test
+    fun commandShowsSentThenAcknowledgedNeverEarly() =
+        runComposeUiTest {
+            val controller = ConsoleController(ConsoleSimulation(), TickClock { awaitCancellation() })
+            liveConsole(controller)
+            steps(controller, 10)
+            onNodeWithTag("command-Hold position").performClick()
+            onNodeWithTag("staged-confirm").assertIsDisplayed()
+            assertEquals(0, count(tagPrefix("command-status-")), "staging sends nothing")
+            onNodeWithTag("confirm-staged").performClick()
+            steps(controller, 1)
+            onNodeWithText("Sent · awaiting acknowledgement").assertIsDisplayed()
+            assertEquals(0, count(hasText("Acknowledged by drone")))
+            steps(controller, 4)
+            onNodeWithText("Acknowledged by drone").assertIsDisplayed()
+        }
+
+    @Test
+    fun refusedCommandShowsFailedAndCanBeRetriedFromTheQueue() =
+        runComposeUiTest {
+            val controller = ConsoleController(ConsoleSimulation(), TickClock { awaitCancellation() })
+            liveConsole(controller)
+            steps(controller, 10)
+            onNodeWithTag("drone-row-4").performClick()
+            onNodeWithTag("command-Resume route").performClick()
+            onNodeWithTag("confirm-staged").performClick()
+            steps(controller, 6)
+            onNodeWithText("Failed").assertIsDisplayed()
+            onNodeWithTag("decision-cmd-C1").assertIsDisplayed()
+            onNode(hasText("Retry").and(hasClickAction())).performScrollTo().performClick()
+            steps(controller, 1)
+            assertEquals(0, count(hasTestTagExactly("decision-cmd-C1")), "card closes on retry")
+            assertEquals(
+                "C1",
+                controller.state.value.commands
+                    .last()
+                    .retryOf,
+            )
+        }
+
+    @Test
+    fun keyboardSelectsStagesCancelsAndConfirms() =
+        runComposeUiTest {
+            val controller = ConsoleController(ConsoleSimulation(), TickClock { awaitCancellation() })
+            setContent { LinkLostConsole(controller) }
+            waitForIdle()
+            steps(controller, 10)
+            val root = onNodeWithTag("console-root")
+            root.performKeyInput { pressKey(Key.Two) }
+            onNodeWithTag("drone-row-2").assertIsSelected()
+            root.performKeyInput { pressKey(Key.Spacebar) }
+            onNodeWithTag("staged-confirm").assertIsDisplayed()
+            root.performKeyInput { pressKey(Key.Escape) }
+            assertEquals(0, count(hasTestTagExactly("staged-confirm")))
+            root.performKeyInput { pressKey(Key.Spacebar) }
+            root.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
+            steps(controller, 1)
+            val cmd =
+                controller.state.value.commands
+                    .single()
+            assertEquals(2, cmd.droneId.number)
+            onNodeWithText("Sent · awaiting acknowledgement").assertIsDisplayed()
+        }
+
+    @Test
+    fun everyClickableIsAtLeast56dpInGloveMode() =
+        runComposeUiTest {
+            val wide = snapshotAfterLinkDrop(31_000) // many cards and controls on screen
+            var narrowMode by mutableStateOf(false)
+            setContent {
+                val ui = ConsoleUiState(density = DensityMode.Glove, chaosOpen = true)
+                LinkLostTheme(density = DensityMode.Glove) {
+                    if (narrowMode) {
+                        Box(Modifier.width(LinkLost.layout.sidePanel * 2)) { ConsoleScreen(wide, ui, {}) }
+                    } else {
+                        ConsoleScreen(wide, ui, {})
+                    }
+                }
+            }
+            for (narrow in listOf(false, true)) {
+                narrowMode = narrow
+                waitForIdle()
+                if (narrow) onNodeWithTag("bottom-panel").assertIsDisplayed()
+                // The requirement, not the token: a test that reads the token cannot catch a wrong token.
+                val minPx = GLOVE_MIN_TARGET_DP * density.density
+                val nodes = onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                assertTrue(nodes.size > 10, "expected many controls, found ${nodes.size}")
+                val small =
+                    nodes.filter { it.size.width < minPx - 0.5f || it.size.height < minPx - 0.5f }.map {
+                        "${it.config.getOrNull(SemanticsProperties.TestTag) ?: it.config.getOrNull(SemanticsProperties.Text)} ${it.size}"
+                    }
+                if (small.isNotEmpty()) fail("narrow=$narrow: below 56 dp: $small")
+            }
+        }
+}

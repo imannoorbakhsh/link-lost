@@ -1,0 +1,110 @@
+package dev.linklost.designsystem
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+
+@Composable
+fun LlText(
+    text: String,
+    modifier: Modifier = Modifier,
+    role: TextRole = TextRole.Body,
+    tone: Tone = Tone.Text,
+    maxLines: Int = Int.MAX_VALUE,
+    strikethrough: Boolean = false,
+) {
+    val style = LinkLost.text.of(role)
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style =
+            style.copy(
+                color = LinkLost.palette.color(tone),
+                textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
+            ),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** Line styles carry trust level on their own, so state never depends on colour alone. */
+enum class LineStyle { Solid, Dashed, Dotted, Sparse }
+
+fun LineStyle.pathEffect(unitPx: Float): PathEffect? =
+    when (this) {
+        LineStyle.Solid -> null
+        LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(6f * unitPx, 4f * unitPx))
+        LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(1.5f * unitPx, 3f * unitPx))
+        LineStyle.Sparse -> PathEffect.dashPathEffect(floatArrayOf(2f * unitPx, 7f * unitPx))
+    }
+
+/** Rounded outline drawn with a [LineStyle]. */
+fun Modifier.styledOutline(
+    color: Color,
+    width: Dp,
+    radius: Dp,
+    style: LineStyle,
+): Modifier =
+    drawBehind {
+        val w = width.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w / 2, w / 2),
+            size = Size(size.width - w, size.height - w),
+            cornerRadius = CornerRadius(radius.toPx()),
+            style = Stroke(width = w, pathEffect = style.pathEffect(density)),
+        )
+    }
+
+/**
+ * Everything clickable goes through here: enforces the density's minimum target size and draws a
+ * visible focus ring (accent, bold stroke) for keyboard users.
+ */
+@Composable
+fun Modifier.interactive(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    onClickLabel: String? = null,
+    interactionSource: MutableInteractionSource? = null,
+): Modifier {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val target = LinkLost.density.minTarget
+    val ring = LinkLost.palette.accent
+    return this
+        .defaultMinSize(minWidth = target, minHeight = target)
+        .then(
+            if (focused) {
+                Modifier.border(LinkLost.strokes.bold, ring, RoundedCornerShape(LinkLost.radii.md))
+            } else {
+                Modifier
+            },
+        ).clickable(
+            interactionSource = source,
+            indication = null,
+            enabled = enabled,
+            role = role,
+            onClickLabel = onClickLabel,
+            onClick = onClick,
+        )
+}

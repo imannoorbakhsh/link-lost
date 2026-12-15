@@ -1,0 +1,71 @@
+# Decisions log
+
+Short, dated record of choices made while building. Bigger, longer-lived decisions get an ADR in `docs/adr/`.
+
+## 2026-12-10
+
+### Modules
+
+- **`core`** (Kotlin Multiplatform, jvm + wasmJs, no Compose): contracts (`Epistemic`, `Command`), the sim, and the console facade.
+  The sim lives in `dev.linklost.core.sim` and every type there is `internal`, so UI modules *cannot* import sim internals.
+  The compiler enforces it, not a convention.
+- The only public way into the sim is `ConsoleSimulation` / `ConsoleController`, which publish `ConsoleSnapshot`.
+  A snapshot holds the ground station's beliefs (epistemic telemetry), never ground truth.
+
+### Epistemic thresholds
+
+- Age is measured from when a value was **measured** on the drone, not when it arrived. Latency therefore makes data older, as it should.
+- Boundaries are inclusive on the worse side: age `< 2 s` Verified, `2 s ≤ age < 60 s` Stale, `≥ 60 s` Lost.
+- Position is Verified only with a fresh report **and** a GNSS fix. Otherwise it is Extrapolated: dead-reckoned by the last reported velocity.
+  The radius is `5 m + 3 m/s × time since position was last known`. With GNSS jammed that clock starts at the last GNSS fix; with a stale link it starts at the last measurement.
+- 3 m/s growth is deliberately larger than the sim's INS drift (0.6 m/s). A test checks that the true position always stays inside the ring the operator sees.
+- `Lost` keeps the last known value so the map can show a ghost of where the drone was.
+
+### Command lifecycle
+
+- Legal transitions only: `Queued→Sent|TimedOut`, `Sent→Acknowledged|Failed|TimedOut`. Every terminal state is final. A test checks all 25 pairs.
+- Queued commands expire at **exactly** 20 s after creation. Expiry is checked *before* sending in each tick, so a command can't slip out at 20.0 s.
+- Defence in depth: the drone also refuses any command that arrives after its expiry. An old command can't fire late even if it was sent at 19.9 s with high latency.
+- Sent commands with no reply time out after 8 s (the round trip with extra latency is 5.4 s). TimedOut means "outcome unknown", and the card says so.
+  A reply that arrives after TimedOut is ignored, because TimedOut is terminal. The mode telemetry shows what actually happened.
+- **Retry = a new command** with a fresh 20 s expiry and `retryOf` pointing at the original, so the original keeps its terminal state.
+  Both Failed and TimedOut can be retried (the spec only names Failed; retrying a timeout is the same operator need).
+- To get a reproducible Failed path, the drone refuses `Resume route` below a 25 % battery reserve. Plover starts at 24 %.
+
+### Sim
+
+- 10 Hz, `tick × 100 ms` is sim time. `SimEngine.step(world, actions)` is a pure function. Randomness comes from a stateless SplitMix64 hash of `(seed, a, b)`, so there's no hidden RNG state.
+- Fixed order within a tick: restore link → operator actions → physics → ground sends/expires commands → telemetry out → deliver due packets → raise cards.
+- Operator actions are queued and applied at the start of the next tick. Same seed plus same actions on the same ticks gives identical snapshots (tested).
+- Pacing is an injectable `TickClock`. The default uses coroutine `delay`, so tests run on virtual time.
+- Radio: baseline 200 ms one-way. The latency chaos option adds 2.5 s, which makes telemetry Stale on purpose so the effect is visible.
+  A link drop also discards packets already in flight.
+- Recovery card: raised once per outage per drone when `now − last packet received ≥ 30 s`. Chaos link drops last 30 s, so the card appears right as the outage ends. Re-dropping extends it.
+- Decision cards are de-duplicated by key (`link-<drone>-<lastRx>`, `cmd-<id>`, `battery-<drone>`), so a dismissed card is not raised again.
+
+### Design system (phase 2)
+
+- Fonts: IBM Plex Sans (400/600) plus **IBM Plex Mono 500 for numbers**. The Latin subset of Plex Sans
+  has no `tnum` feature, so tabular figures come from a monospaced face instead of a font feature. OFL license in `designsystem/FONT-LICENSE-OFL.txt`.
+- Added two decorative tokens, `line` and `contour`. The surface vs bg contrast is only 1.10:1, so panels need a divider.
+  They are exempt from contrast rules and never the only cue.
+- Text on filled accent uses `bg`, not `text`. Measured: text-on-accent is 1.59:1 at night, while bg-on-accent is 9.0:1.
+- Status colours appear only as outlines, icons and text, never as fills. All 24 status/text pairs measure ≥ 5.7:1.
+- `designRules` (root Gradle task, run in CI lint) fails the build on raw `Color(…)`, raw `dp/sp` or `core.sim` imports in UI modules.
+  It was verified by planting a probe file with all three violations.
+
+### Console (phase 3)
+
+- Desktop commands are two-step: click or Space *stages*, then Shift+Enter or Confirm sends. Glove mode uses slide-to-commit, where the gesture is the confirmation.
+  Decision-card choices send immediately, since the card is already a deliberate choice.
+- The chaos drawer is a non-modal strip under the top bar. Esc cancels a staged command first and closes the drawer second.
+- Extrapolated values show their **error radius** (±m) instead of an age. With GNSS jammed and the link up the age is ~0 s, which says nothing.
+- The glove 56 dp test asserts the *requirement* (56), not the token. The first version read the token and passed with `minTarget = 40`.
+  A mutation test caught that, and it now fails at 40.
+
+### Build problems (honest record)
+
+- Twice a Gradle daemon was left orphaned and held the cache lock. A third hang was pinned to **`:shared:compileKotlinJvm`
+  stalling inside the Kotlin 2.5.0 compiler** (in-process too, so not the daemon). It's intermittent: the same module compiled in 33 s earlier.
+  Mitigations: test tasks have a 4-minute timeout; the gate runs as separate `--no-daemon` steps.
+  The root cause is **not found**.

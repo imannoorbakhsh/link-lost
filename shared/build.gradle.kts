@@ -17,26 +17,23 @@ kotlin {
         browser()
     }
 
-    // android() target returns on day 3.
-
     sourceSets {
         commonMain.dependencies {
+            api(project(":designsystem"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
-            implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            implementation(libs.compose.uiToolingPreview)
-            implementation(libs.androidx.lifecycle.viewmodelCompose)
-            implementation(libs.androidx.lifecycle.runtimeCompose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        jvmTest.dependencies {
+            implementation(libs.compose.uiTest)
+        }
     }
 }
 
-// No bundled resources yet. material3 pulls components-resources in transitively, which would
-// otherwise generate a Res class that ktlint flags. Flip to `auto` if we add fonts/images.
+// Fonts and other resources live in :designsystem; this module has none of its own.
 compose.resources {
     generateResClass = never
 }

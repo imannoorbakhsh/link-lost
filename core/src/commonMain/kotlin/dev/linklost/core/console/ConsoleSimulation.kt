@@ -1,0 +1,123 @@
+package dev.linklost.core.console
+
+import dev.linklost.core.epistemic.EpistemicPolicy
+import dev.linklost.core.epistemic.PositionReport
+import dev.linklost.core.sim.Scenario
+import dev.linklost.core.sim.SimEngine
+import dev.linklost.core.sim.World
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * The only public door into the sim. Wraps the pure [SimEngine] with a pending-action queue.
+ * Same seed + same actions on the same ticks = identical snapshots.
+ * Not thread-safe: drive it from one thread (the UI's main dispatcher).
+ */
+class ConsoleSimulation(
+    seed: Long = DEFAULT_SEED,
+) {
+    private var world: World = Scenario.initialWorld(seed)
+    private val pending = mutableListOf<ConsoleAction>()
+
+    var snapshot: ConsoleSnapshot = project(world)
+        private set
+
+    /** Ground truth, visible to same-module tests only. */
+    internal val currentWorld: World get() = world
+
+    /** Queues [action]; it takes effect at the start of the next tick. */
+    fun dispatch(action: ConsoleAction) {
+        pending += action
+    }
+
+    fun tick(): ConsoleSnapshot {
+        world = SimEngine.step(world, pending.toList())
+        pending.clear()
+        snapshot = project(world)
+        return snapshot
+    }
+
+    /** Advances whole ticks until at least [ms] of sim time has passed. */
+    fun advanceBy(ms: Long): ConsoleSnapshot {
+        repeat(((ms + TICK_MS - 1) / TICK_MS).toInt()) { tick() }
+        return snapshot
+    }
+
+    companion object {
+        const val DEFAULT_SEED = 7L
+        const val TICK_MS = World.TICK_MS
+        private const val COMMAND_HISTORY = 40
+    }
+
+    private fun project(w: World): ConsoleSnapshot =
+        ConsoleSnapshot(
+            nowMs = w.nowMs,
+            link = LinkStatus(up = w.linkUp, downSinceMs = w.linkDownSinceMs, restoresAtMs = w.linkRestoresAtMs),
+            gnss = GnssStatus(jammed = w.gnssJammed, jammedSinceMs = w.gnssJammedSinceMs),
+            latencyMs = w.latencyMs,
+            drones =
+                w.drones.map { d ->
+                    val p = w.ground.telemetry[d.id]
+                    val at = p?.measuredAtMs
+                    DroneView(
+                        id = d.id,
+                        callsign = d.callsign,
+                        position =
+                            EpistemicPolicy.position(
+                                p?.let { PositionReport(it.position, it.velocity, it.measuredAtMs, it.gnssFix, it.lastGnssFixAtMs) },
+                                w.nowMs,
+                            ),
+                        headingDeg = EpistemicPolicy.classify(p?.headingDeg, at, w.nowMs),
+                        altitudeM = EpistemicPolicy.classify(p?.altitudeM, at, w.nowMs),
+                        batteryPct = EpistemicPolicy.classify(p?.batteryPct, at, w.nowMs),
+                        mode = EpistemicPolicy.classify(p?.mode, at, w.nowMs),
+                        gnssFix = EpistemicPolicy.classify(p?.gnssFix, at, w.nowMs),
+                        route = d.route,
+                        nextWaypoint = EpistemicPolicy.classify(p?.waypointIndex, at, w.nowMs),
+                        lastReceivedAtMs = w.ground.receivedAtMs[d.id],
+                    )
+                },
+            commands = w.ground.commands.takeLast(COMMAND_HISTORY),
+            decisions = w.ground.cards.sortedWith(compareBy({ it.severity.ordinal }, { it.createdAtMs })),
+            map = w.map,
+        )
+}
+
+/** Injectable pacing for the sim loop. Tests pass a virtual-time or manual clock. */
+fun interface TickClock {
+    suspend fun awaitNextTick()
+}
+
+class DelayTickClock(
+    private val intervalMs: Long = ConsoleSimulation.TICK_MS,
+) : TickClock {
+    override suspend fun awaitNextTick() = delay(intervalMs)
+}
+
+/** Runs a [ConsoleSimulation] at 10 Hz and publishes immutable snapshots. */
+class ConsoleController(
+    private val simulation: ConsoleSimulation = ConsoleSimulation(),
+    private val clock: TickClock = DelayTickClock(),
+) {
+    private val mutableState = MutableStateFlow(simulation.snapshot)
+    val state: StateFlow<ConsoleSnapshot> = mutableState.asStateFlow()
+
+    fun dispatch(action: ConsoleAction) = simulation.dispatch(action)
+
+    /** Advances exactly one tick and publishes the result. Used by [run] and by tests. */
+    fun step(): ConsoleSnapshot {
+        val next = simulation.tick()
+        mutableState.value = next
+        return next
+    }
+
+    /** Suspends forever, ticking the sim; cancel the calling coroutine to stop. */
+    suspend fun run(): Nothing {
+        while (true) {
+            clock.awaitNextTick()
+            step()
+        }
+    }
+}

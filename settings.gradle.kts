@@ -32,6 +32,8 @@ plugins {
 }
 
 // :androidApp is added on day 3 (regenerate from docs/template-receipt.json).
+include(":core")
+include(":designsystem")
 include(":desktopApp")
 include(":shared")
 include(":webApp")
