@@ -7,6 +7,10 @@ import dev.linklost.core.command.CommandKind
 import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.ConsoleSimulation
 import dev.linklost.core.console.ConsoleSnapshot
+import dev.linklost.core.console.DecisionChoice
+import dev.linklost.core.console.FaultEvent
+import dev.linklost.core.console.FaultKind
+import dev.linklost.core.console.FaultTarget
 import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.Vec2
 import dev.linklost.designsystem.DensityMode
@@ -18,6 +22,7 @@ import dev.linklost.ui.Motion
 import dev.linklost.ui.MotionTracker
 import dev.linklost.ui.RouteDraft
 import dev.linklost.ui.ScenarioRun
+import dev.linklost.ui.StagedCommand
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
@@ -98,6 +103,62 @@ private val scenarioRunning =
         dispatch(ConsoleAction.DropLink)
         advanceBy(4_000)
     }
+
+/** The battery decision for Plover is open from the start; closing it gives the calm state of the design. */
+private fun TrackedSim.closeEveryDecision() =
+    inner.snapshot.decisions.forEach { dispatch(ConsoleAction.ResolveDecision(it.id, DecisionChoice.Dismiss)) }
+
+/** Heron (the relay) goes down and takes Swift and Plover with it, under jamming: one cause, three aircraft. */
+private fun TrackedSim.loseThreeAircraft() {
+    fun fault(
+        kind: FaultKind,
+        drone: Int,
+        durationMs: Long? = null,
+    ) = dispatch(ConsoleAction.InjectFault(FaultEvent(0, FaultTarget.Drone(DroneId(drone)), kind, durationMs)))
+
+    advanceBy(20_000)
+    closeEveryDecision()
+    fault(FaultKind.RouteViaRelay, 3)
+    fault(FaultKind.RouteViaRelay, 4)
+    advanceBy(5_000)
+    fault(FaultKind.LinkDown, 2, durationMs = 48_000)
+    advanceBy(7_000)
+    dispatch(ConsoleAction.SetGnssJammed(true))
+    advanceBy(1_000)
+    dispatch(ConsoleAction.IssueCommand(DroneId(4), CommandKind.ReturnHome)) // expires unsent: the design's "no answer" row
+    advanceBy(24_000)
+    dispatch(ConsoleAction.IssueCommand(DroneId(3), CommandKind.HoldPosition))
+    advanceBy(6_000)
+}
+
+/** The frames of the approved design, one to one: same selection, same kind of situation, the sim's own numbers. */
+private fun designFrames(): List<Shot> {
+    val ui = ConsoleUiState(introDismissed = true, selected = DroneId(2))
+    val current =
+        sim {
+            advanceBy(20_000)
+            closeEveryDecision()
+            advanceBy(1_000)
+        }
+    val lost = sim { loseThreeAircraft() }
+    val restored =
+        sim {
+            loseThreeAircraft()
+            dispatch(ConsoleAction.SetGnssJammed(false))
+            dispatch(ConsoleAction.IssueCommand(DroneId(2), CommandKind.ReturnHome))
+            advanceBy(12_000)
+        }
+    val armed = ui.copy(staged = StagedCommand(DroneId(2), CommandKind.ReturnHome))
+    return listOf(
+        Shot("design-1-current", current, ui),
+        Shot("design-2-link-lost", lost, ui),
+        Shot("design-3-armed", lost, armed),
+        Shot("design-4-restored", restored, ui),
+        Shot("design-2-link-lost-day", lost, ui.copy(theme = ThemeMode.Day)),
+        Shot("design-2-link-lost-glove", lost, ui.copy(density = DensityMode.Glove)),
+        Shot("design-3-armed-glove", lost, armed.copy(density = DensityMode.Glove)),
+    )
+}
 
 private fun shots(): List<Shot> {
     // State shots hide the first-visit banner; 00 and 14 show the guidance itself.
@@ -283,7 +344,7 @@ private fun contactSheet(images: List<Image>): Image {
 fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "docs/screenshots" }).apply { mkdirs() }
     val sheets = File(args.getOrElse(1) { "build/screenshot-sheets" }).apply { mkdirs() }
-    for (shot in shots()) render(shot).writePng(File(out, "${shot.name}.png"))
+    for (shot in designFrames() + shots()) render(shot).writePng(File(out, "${shot.name}.png"))
     val states = File(out, "states").apply { mkdirs() }
     stateMatrix().chunked(4).forEach { variants ->
         val images = variants.map { shot -> render(shot).also { it.writePng(File(states, "${shot.name}.png")) } }

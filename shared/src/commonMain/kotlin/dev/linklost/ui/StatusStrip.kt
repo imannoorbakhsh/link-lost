@@ -251,7 +251,7 @@ internal fun ChaosDrawer(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StateChip(StateStyle(Tone.Warn, Glyph.Bolt, "Faults", LineStyle.Dashed))
-        LlText("Inject faults (simulation only)", role = TextRole.BodyStrong)
+        LlText("Simulation only", role = TextRole.BodyStrong)
         // The guided scenario is a demo tool, so it lives with the other fault tools, not in the operator's strip.
         LlButton("Run guided scenario", {
             onIntent(UiIntent.RunScenario(s.nowMs))
