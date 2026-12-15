@@ -68,4 +68,8 @@ Glove density swaps buttons for slide-to-commit with 56 dp targets.
 - A late acknowledgement for a command that already timed out is ignored by design (see ADR 002).
 - Android is not built yet.
 - Web tests are not run (only JVM tests). Wasm is verified by building it.
-- See "Build problems" in `docs/decisions.md`: an intermittent hang in `:shared:compileKotlinJvm` is unresolved.
+- The sim clock advances by `delay(100)` per tick plus the tick's own work, so sim time runs slightly slower than
+  wall time (measured in the browser: about 20 s sim per 21 s wall). The mission clock always shows sim time.
+- Map labels avoid each other and the drone markers, but can still sit over a route line or an uncertainty ring.
+- On the development machine, Kotlin compile tasks sometimes stall inside Windows file calls (probably real-time
+  antivirus scanning). See "Build problems" in `docs/decisions.md`: kill the Gradle/Kotlin daemons and re-run.

@@ -65,7 +65,26 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Build problems (honest record)
 
-- Twice a Gradle daemon was left orphaned and held the cache lock. A third hang was pinned to **`:shared:compileKotlinJvm`
-  stalling inside the Kotlin 2.5.0 compiler** (in-process too, so not the daemon). It's intermittent: the same module compiled in 33 s earlier.
-  Mitigations: test tasks have a 4-minute timeout; the gate runs as separate `--no-daemon` steps.
-  The root cause is **not found**.
+- Twice a Gradle daemon was left orphaned and held the cache lock. Builds also stalled intermittently in Kotlin compile tasks
+  (`:shared:compileKotlinJvm`, `:designsystem:compileKotlinWasmJs`, `:shared:compileKotlinWasmJs`).
+- 2026-12-10, time-boxed investigation (about 15 min):
+  - **Not memory.** `jstat` during a stall showed under 1.5 s of total GC time.
+  - **Not stale Kotlin daemon session files.** Three cold runs passed with up to four stale `.run` files present.
+  - **Not reproducible on demand.** 5 warm and 3 cold re-runs all passed.
+  - **Two stalls caught live with `jhsdb jstack`** (`jstack` itself could not attach). Both times the compiler thread
+    was blocked inside a native Windows file call while writing output: `SetEndOfFile` (JVM class output) and
+    `CreateFile` (Wasm output). The OS file layer did not return. This is not compiler logic.
+  - Windows Defender real-time/on-access scanning is on (`MsMpEng`), and the OneDrive sync service is running.
+- **Probable cause (not proven):** a filesystem filter driver (antivirus scanning) holding freshly written build outputs.
+  Proving it needs admin tools that show which driver holds the handle.
+- **Recommended fix (needs the machine owner, system-wide security setting, not changed by me):** exclude the project
+  folder, `~/.gradle` and `~/.konan` from Defender real-time scanning, as Gradle's performance guide suggests.
+- **Mitigations in the repo:** test tasks time out after 4 minutes. A stalled build is recovered by killing the Gradle and
+  Kotlin daemons and re-running; the second attempt has passed every time so far.
+
+### Follow-up (2026-12-10 morning)
+
+- Map labels: `placeLabels` (pure, unit tested) tries eight spots per label and takes the first that is in bounds and clear
+  of other labels and of drone markers. If every spot collides it falls back to the least overlap. The selected drone is placed first.
+- Favicon: the browser's automatic `/favicon.ico` request returned 404. An empty `data:` icon in `index.html` stopped it;
+  a re-run in Edge showed no console errors.

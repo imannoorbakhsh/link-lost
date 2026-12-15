@@ -115,7 +115,12 @@ fun MissionMapView(
             val c = cam()
             val ctx = MapDrawContext(c, palette, measurer, small, strokes.hairline.toPx(), strokes.regular.toPx(), strokes.bold.toPx())
             ctx.drawBase(this, snapshot)
-            snapshot.drones.forEach { ctx.drawDrone(this, it, it.id == selected, snapshot.nowMs) }
+            // Selected drone first so its label gets the best spot; labels go on top of every marker.
+            val labels =
+                snapshot.drones
+                    .sortedByDescending { it.id == selected }
+                    .mapNotNull { ctx.drawDrone(this, it, it.id == selected, snapshot.nowMs) }
+            ctx.drawDroneLabels(this, labels)
             ctx.drawScaleBar(this, spacing.lg.toPx())
         }
         Row(
@@ -140,6 +145,13 @@ private fun mapDescription(s: ConsoleSnapshot): String =
             val age = d.position.ageMs(s.nowMs)?.let { ", last seen ${formatMmSs(it)} ago" } ?: ""
             "${d.callsign}: ${k.style().label}$age"
         }
+
+private class PendingLabel(
+    val text: String,
+    val tone: Tone,
+    val anchor: Offset,
+    val markerRadius: Float,
+)
 
 private class MapDrawContext(
     val cam: Camera,
@@ -189,70 +201,102 @@ private class MapDrawContext(
         label(this, "Home", home + Offset(h * 2, -h), Tone.Text)
     }
 
+    /** Draws route, ring, cone and marker; returns the label to place once all markers are down. */
     fun drawDrone(
         scope: DrawScope,
         d: DroneView,
         selected: Boolean,
         nowMs: Long,
+    ): PendingLabel? =
+        with(scope) {
+            // Route and waypoints (plan, always known)
+            val next = d.nextWaypoint.bestValue
+            d.route.indices.forEach { i ->
+                val a = screen(d.route[i])
+                val b = screen(d.route[(i + 1) % d.route.size])
+                drawLine(palette.muted, a, b, hairline, pathEffect = LineStyle.Dotted.pathEffect(density))
+                val isNext = i == next && d.position.kind != EpistemicKind.Lost
+                drawCircle(if (isNext) palette.accent else palette.muted, regular * 2, a, style = Stroke(if (isNext) bold else hairline))
+            }
+
+            val pos = d.position.bestValue ?: return@with null
+            val style = d.position.kind.style()
+            val tone = palette.color(style.tone)
+            val effect = style.line.pathEffect(density)
+            val p = screen(pos)
+            val r = regular * 4
+
+            // Uncertainty ring: radius in metres, drawn to scale.
+            val position = d.position
+            if (position is Epistemic.Extrapolated) {
+                val ringPx = (position.uncertaintyM * cam.pxPerMeter).toFloat()
+                drawCircle(palette.wash(style.tone), ringPx, p)
+                drawCircle(tone, ringPx, p, style = Stroke(regular, pathEffect = effect))
+            }
+
+            // Heading cone (omitted when lost: we no longer know it).
+            val heading = d.headingDeg.bestValue
+            if (heading != null && d.position.kind != EpistemicKind.Lost) {
+                val len = r * 4
+                val cone = Path()
+                cone.moveTo(p.x, p.y)
+                for (delta in listOf(-22.0, 22.0)) {
+                    val a = (heading + delta) * PI / 180
+                    cone.lineTo(p.x + (sin(a) * len).toFloat(), p.y - (cos(a) * len).toFloat())
+                }
+                cone.close()
+                drawPath(cone, palette.wash(style.tone))
+                drawPath(cone, tone, style = Stroke(hairline, pathEffect = effect))
+            }
+
+            // Marker
+            drawCircle(palette.bg, r, p)
+            drawCircle(tone, r, p, style = Stroke(bold, pathEffect = effect))
+            if (d.position.kind == EpistemicKind.Lost) {
+                val x = r * 0.6f
+                drawLine(tone, p + Offset(-x, -x), p + Offset(x, x), regular)
+                drawLine(tone, p + Offset(x, -x), p + Offset(-x, x), regular)
+            }
+            if (selected) drawCircle(palette.accent, r * 1.9f, p, style = Stroke(bold))
+
+            val age = d.position.ageMs(nowMs)
+            val stateText =
+                when {
+                    position is Epistemic.Extrapolated -> "${style.label} ±${position.uncertaintyM.toInt()} m"
+                    d.position.kind == EpistemicKind.Verified || age == null -> style.label
+                    else -> "${style.label} ${formatMmSs(age)}"
+                }
+            PendingLabel("${d.id.number} ${d.callsign} · $stateText", style.tone, p, r)
+        }
+
+    /** Places all drone labels together so none overlaps another label or a marker. */
+    fun drawDroneLabels(
+        scope: DrawScope,
+        labels: List<PendingLabel>,
     ) = with(scope) {
-        // Route and waypoints (plan, always known)
-        val next = d.nextWaypoint.bestValue
-        d.route.indices.forEach { i ->
-            val a = screen(d.route[i])
-            val b = screen(d.route[(i + 1) % d.route.size])
-            drawLine(palette.muted, a, b, hairline, pathEffect = LineStyle.Dotted.pathEffect(density))
-            val isNext = i == next && d.position.kind != EpistemicKind.Lost
-            drawCircle(if (isNext) palette.accent else palette.muted, regular * 2, a, style = Stroke(if (isNext) bold else hairline))
-        }
-
-        val pos = d.position.bestValue ?: return@with
-        val style = d.position.kind.style()
-        val tone = palette.color(style.tone)
-        val effect = style.line.pathEffect(density)
-        val p = screen(pos)
-        val r = regular * 4
-
-        // Uncertainty ring: radius in metres, drawn to scale.
-        val position = d.position
-        if (position is Epistemic.Extrapolated) {
-            val ringPx = (position.uncertaintyM * cam.pxPerMeter).toFloat()
-            drawCircle(palette.wash(style.tone), ringPx, p)
-            drawCircle(tone, ringPx, p, style = Stroke(regular, pathEffect = effect))
-        }
-
-        // Heading cone (omitted when lost: we no longer know it).
-        val heading = d.headingDeg.bestValue
-        if (heading != null && d.position.kind != EpistemicKind.Lost) {
-            val len = r * 4
-            val cone = Path()
-            cone.moveTo(p.x, p.y)
-            for (delta in listOf(-22.0, 22.0)) {
-                val a = (heading + delta) * PI / 180
-                cone.lineTo(p.x + (sin(a) * len).toFloat(), p.y - (cos(a) * len).toFloat())
+        val pad = hairline * 3
+        val layouts = labels.map { measurer.measure(it.text, labelStyle.copy(color = palette.color(it.tone))) }
+        val requests =
+            labels.zip(layouts).map { (l, t) ->
+                LabelRequest(l.anchor.x, l.anchor.y, t.size.width + pad * 2, t.size.height + pad * 2, gap = l.markerRadius * 2.2f)
             }
-            cone.close()
-            drawPath(cone, palette.wash(style.tone))
-            drawPath(cone, tone, style = Stroke(hairline, pathEffect = effect))
-        }
-
-        // Marker
-        drawCircle(palette.bg, r, p)
-        drawCircle(tone, r, p, style = Stroke(bold, pathEffect = effect))
-        if (d.position.kind == EpistemicKind.Lost) {
-            val x = r * 0.6f
-            drawLine(tone, p + Offset(-x, -x), p + Offset(x, x), regular)
-            drawLine(tone, p + Offset(x, -x), p + Offset(-x, x), regular)
-        }
-        if (selected) drawCircle(palette.accent, r * 1.9f, p, style = Stroke(bold))
-
-        val age = d.position.ageMs(nowMs)
-        val stateText =
-            when {
-                position is Epistemic.Extrapolated -> "${style.label} ±${position.uncertaintyM.toInt()} m"
-                d.position.kind == EpistemicKind.Verified || age == null -> style.label
-                else -> "${style.label} ${formatMmSs(age)}"
+        val markers =
+            labels.map { l -> l.markerRadius * 1.9f }.zip(labels) { rr, l ->
+                LabelBox(
+                    l.anchor.x - rr,
+                    l.anchor.y - rr,
+                    rr * 2,
+                    rr * 2,
+                )
             }
-        label(this, "${d.id.number} ${d.callsign} · $stateText", p + Offset(r * 2.2f, -r), style.tone, background = true)
+        val boxes = placeLabels(requests, size.width, size.height, obstacles = markers)
+        labels.indices.forEach { i ->
+            val b = boxes[i]
+            val color = palette.color(labels[i].tone)
+            drawRect(palette.surface, Offset(b.left, b.top), Size(b.width, b.height))
+            drawRect(color, Offset(b.left, b.top), Size(b.width, b.height), style = Stroke(hairline))
+            drawText(layouts[i], topLeft = Offset(b.left + pad, b.top + pad))
+        }
     }
 
     fun drawScaleBar(
@@ -275,31 +319,17 @@ private class MapDrawContext(
             .size.height
             .toFloat()
 
+    /** Plain label for static map features (geofence, home, scale bar). */
     fun label(
         scope: DrawScope,
         text: String,
         at: Offset,
         tone: Tone,
-        background: Boolean = false,
     ) = with(scope) {
         val layout = measurer.measure(text, labelStyle.copy(color = palette.color(tone)))
         // Keep labels inside the canvas: flip to the left of the anchor rather than clip.
         val origin =
             if (at.x + layout.size.width > size.width) Offset((at.x - layout.size.width - regular * 6).coerceAtLeast(0f), at.y) else at
-        if (background) {
-            val pad = hairline * 3
-            drawRect(
-                palette.surface,
-                Offset(origin.x - pad, origin.y - pad),
-                Size(layout.size.width + pad * 2, layout.size.height + pad * 2),
-            )
-            drawRect(
-                palette.color(tone),
-                Offset(origin.x - pad, origin.y - pad),
-                Size(layout.size.width + pad * 2, layout.size.height + pad * 2),
-                style = Stroke(hairline),
-            )
-        }
         drawText(layout, topLeft = origin)
     }
 }
