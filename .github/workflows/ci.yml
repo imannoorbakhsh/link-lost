@@ -65,6 +65,23 @@ jobs:
         with:
           path: webApp/build/dist/wasmJs/productionExecutable
 
+  # Not yet run on GitHub. Relies on the runner's preinstalled Android SDK
+  # to fetch platforms;android-37.1.
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :androidApp:assembleDebug --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: link-lost-debug-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+
   # Deploys only from main, and only after every check is green.
   deploy-pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

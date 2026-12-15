@@ -31,7 +31,7 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-// :androidApp is added on day 3 (regenerate from docs/template-receipt.json).
+include(":androidApp")
 include(":core")
 include(":designsystem")
 include(":desktopApp")

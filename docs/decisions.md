@@ -113,3 +113,14 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   A per-drone action issues that command and removes only that drone. The card is rebuilt with the new count and title, and a single remaining
   drone gets the plain single-drone actions. The card closes when no drones are left.
 - Commands still go through the normal lifecycle: while the link is down they queue and expire after 20 s.
+
+### Android tablet target
+
+- Layout follows the AGP 9 template: `androidApp` (application) plus the `com.android.kotlin.multiplatform.library` plugin on `core`,
+  `designsystem` (Android resources on, for the bundled fonts) and `shared`. compileSdk 37.1 (required by Compose Multiplatform 1.13), minSdk 24.
+- `MainActivity` pads the console with `WindowInsets.safeDrawing`, because edge-to-edge is enforced on current Android.
+- The Android SDK is in the user folder (`%LOCALAPPDATA%\Android\Sdk`). `local.properties` points at it and is git-ignored.
+- Verified on a Pixel Tablet AVD (API 37.1, 2560×1600 @ 320 dpi = 1280 dp wide, so the wide layout), headless, with WHPX acceleration.
+  Launch, the guided scenario by tap, scrolling, and a per-drone action on the grouped card (Kestrel → Holding) all worked, with no crash entries.
+  Screens are in `docs/android/`.
+- CI has an `android-build` job. It has **not** run on GitHub yet.
