@@ -89,16 +89,18 @@ fun LinkLostConsole(
         r.actions.forEach(controller::dispatch)
     }
 
-    // Drives the guided scenario from sim time, so it pauses and replays exactly with the sim.
-    LaunchedEffect(snapshot.nowMs) {
-        if (ui.scenario?.finished == false) send(UiIntent.ScenarioTick(snapshot.nowMs))
+    // Drives the guided scenario from sim time with one long-lived collector (not a coroutine per tick).
+    LaunchedEffect(controller) {
+        controller.state.collect { s -> if (ui.scenario?.finished == false) send(UiIntent.ScenarioTick(s.nowMs)) }
     }
+    val failure by controller.failure.collectAsState()
 
     LinkLostTheme(theme = ui.theme, density = ui.density) {
         ConsoleScreen(
             snapshot = snapshot,
             ui = ui,
             onIntent = ::send,
+            simulationError = failure,
             modifier =
                 Modifier
                     .focusRequester(focus)
@@ -133,12 +135,31 @@ fun ConsoleScreen(
     ui: ConsoleUiState,
     onIntent: (UiIntent) -> Unit,
     modifier: Modifier = Modifier,
+    simulationError: String? = null,
 ) {
     val palette = LinkLost.palette
     BoxWithConstraints(modifier.fillMaxSize().background(palette.bg).testTag("console-root")) {
         val narrow = maxWidth < LinkLost.layout.narrowBreakpoint
         Column(Modifier.fillMaxSize()) {
             TopBar(snapshot, ui, onIntent)
+            if (simulationError != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .styledOutline(palette.danger, LinkLost.strokes.regular, LinkLost.radii.sm, LineStyle.Solid)
+                        .padding(LinkLost.density.padding)
+                        .testTag("simulation-error"),
+                    horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlyphIcon(Glyph.Warning, Tone.Danger)
+                    LlText(
+                        "Simulation stopped: $simulationError. Data below is frozen; restart the app.",
+                        role = TextRole.BodyStrong,
+                        tone = Tone.Danger,
+                    )
+                }
+            }
             GuideBanner(snapshot, ui, onIntent)
             if (ui.chaosOpen) ChaosDrawer(snapshot, onIntent)
             if (narrow) {

@@ -5,6 +5,7 @@ import dev.linklost.core.epistemic.PositionReport
 import dev.linklost.core.sim.Scenario
 import dev.linklost.core.sim.SimEngine
 import dev.linklost.core.sim.World
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,11 +115,26 @@ class ConsoleController(
         return next
     }
 
-    /** Suspends forever, ticking the sim; cancel the calling coroutine to stop. */
-    suspend fun run(): Nothing {
+    private val mutableFailure = MutableStateFlow<String?>(null)
+
+    /** Why the loop stopped, if it failed. The UI shows it instead of the app crashing. */
+    val failure: StateFlow<String?> = mutableFailure.asStateFlow()
+
+    /**
+     * Ticks until cancelled. A failure inside a tick stops the loop and is published on [failure];
+     * cancellation is always rethrown so structured concurrency keeps working.
+     */
+    suspend fun run() {
         while (true) {
-            clock.awaitNextTick()
-            step()
+            try {
+                clock.awaitNextTick()
+                step()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutableFailure.value = e.message ?: e::class.simpleName ?: "unknown error"
+                return
+            }
         }
     }
 }

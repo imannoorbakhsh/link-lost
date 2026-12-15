@@ -51,8 +51,17 @@ internal object SimEngine {
         action: ConsoleAction,
     ): World =
         when (action) {
-            is ConsoleAction.IssueCommand -> issue(w, action.droneId, action.kind, retryOf = null)
-            is ConsoleAction.UploadRoute -> issue(w, action.droneId, CommandKind.UploadRoute, retryOf = null, route = action.waypoints)
+            // Commands for drones that do not exist are ignored at intake; they would otherwise fail on delivery.
+            is ConsoleAction.IssueCommand -> if (w.hasDrone(action.droneId)) issue(w, action.droneId, action.kind, retryOf = null) else w
+            is ConsoleAction.UploadRoute ->
+                if (w.hasDrone(
+                        action.droneId,
+                    )
+                ) {
+                    issue(w, action.droneId, CommandKind.UploadRoute, retryOf = null, route = action.waypoints)
+                } else {
+                    w
+                }
             is ConsoleAction.RetryCommand -> retry(w, action.commandId)
             is ConsoleAction.ResolveDecision -> resolve(w, action.cardId, action.choice)
             ConsoleAction.DropLink ->
@@ -164,6 +173,20 @@ internal object SimEngine {
 
     // ---- ground station command handling ----
 
+    /**
+     * Bounded history: keep every live command, every command an open card refers to, and the newest
+     * [World.COMMAND_HISTORY] overall. Without this the list (walked every tick) grows for the whole session.
+     */
+    private fun prune(
+        commands: List<Command>,
+        cards: List<DecisionCard>,
+    ): List<Command> {
+        if (commands.size <= World.COMMAND_HISTORY) return commands
+        val referenced = cards.map { it.id }.toSet()
+        val keepFrom = commands.size - World.COMMAND_HISTORY
+        return commands.filterIndexed { i, c -> i >= keepFrom || !c.status.isTerminal || commandCardKey(c.id) in referenced }
+    }
+
     private fun processCommands(w: World): World {
         val uplinks = mutableListOf<Packet>()
         val commands =
@@ -182,7 +205,7 @@ internal object SimEngine {
                     else -> c
                 }
             }
-        return w.copy(ground = w.ground.copy(commands = commands), inFlight = w.inFlight + uplinks)
+        return w.copy(ground = w.ground.copy(commands = prune(commands, w.ground.cards)), inFlight = w.inFlight + uplinks)
     }
 
     // ---- radio ----

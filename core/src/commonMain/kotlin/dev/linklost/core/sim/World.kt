@@ -28,6 +28,8 @@ internal data class World(
 
     fun drone(id: DroneId): DroneTruth = drones.first { it.id == id }
 
+    fun hasDrone(id: DroneId): Boolean = drones.any { it.id == id }
+
     companion object {
         const val TICK_MS = 100L
         const val SPEED_M_PER_S = 15.0
@@ -35,6 +37,7 @@ internal data class World(
         const val DRAIN_MOVING_PCT_PER_S = 0.03
         const val DRAIN_HOLD_PCT_PER_S = 0.02
         const val RECOVERY_CARD_AFTER_MS = 30_000L
+        const val COMMAND_HISTORY = 100
     }
 }
 

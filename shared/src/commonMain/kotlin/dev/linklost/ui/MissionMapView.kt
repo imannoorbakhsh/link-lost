@@ -98,8 +98,8 @@ fun MissionMapView(
                 .fillMaxSize()
                 .testTag("mission-map")
                 .onSizeChanged {
+                    // Keep the operator's pan/zoom across resizes; only the initial fit is derived from size.
                     size = Size(it.width.toFloat(), it.height.toFloat())
-                    camera = null
                 }.semantics { contentDescription = mapDescription(snapshot) }
                 .pointerInput(Unit) {
                     var dragging: Int? = null
