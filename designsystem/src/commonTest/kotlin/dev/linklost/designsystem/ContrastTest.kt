@@ -39,35 +39,66 @@ class ContrastTest {
     private fun onBackgrounds(
         p: Palette,
         vararg fg: Pair<String, Color>,
-    ) = fg.flatMap { (n, c) -> listOf(Triple("$n on bg", c, p.bg), Triple("$n on surface", c, p.surface)) }
+    ) = fg.flatMap { (n, c) ->
+        // Every surface layer text or state graphics can sit on.
+        listOf(
+            Triple("$n on bg", c, p.bg),
+            Triple("$n on header", c, p.header),
+            Triple("$n on surface", c, p.surface),
+            Triple("$n on elevated", c, p.elevated),
+            Triple("$n on selected", c, p.selected),
+        )
+    }
+
+    @Test
+    fun surfacesAreThreeDistinctLuminanceSteps() =
+        // In both themes the map is the darkest step and elevated cards the lightest, so a card always reads as "on top".
+        ThemeMode.entries.forEach { mode ->
+            val p = Tokens.palette(mode)
+            val steps = listOf(p.bg, p.surface, p.elevated).map { it.luminance() }
+            assertTrue(steps == steps.sorted() && steps.distinct().size == 3, "$mode: surfaces must be three rising steps, got $steps")
+        }
+
+    private fun Palette.allForegrounds() =
+        arrayOf(
+            "text" to text,
+            "muted" to muted,
+            "accent" to accent,
+            "ok" to ok,
+            "warn" to warn,
+            "danger" to danger,
+            "verified" to verified,
+            "stale" to stale,
+            "estimated" to estimated,
+            "lost" to lost,
+        )
 
     @Test
     fun textPairsMeetFourPointFive() =
         check(4.5) { p ->
-            onBackgrounds(
-                p,
-                "text" to p.text,
-                "muted" to p.muted,
-                "accent" to p.accent,
-                "ok" to p.ok,
-                "warn" to p.warn,
-                "danger" to p.danger,
-            ) + Triple("onAccent on accent", p.color(Tone.OnAccent), p.accent)
+            onBackgrounds(p, *p.allForegrounds()) + Triple("onAccent on accent", p.color(Tone.OnAccent), p.accent)
         }
 
     @Test
     fun nonTextPairsMeetThree() =
         check(3.0) { p ->
             // Focus ring, selection outline, state icons/outlines, disabled outline, pressed outline, map markers.
-            onBackgrounds(
-                p,
-                "accent" to p.accent,
-                "ok" to p.ok,
-                "warn" to p.warn,
-                "danger" to p.danger,
-                "muted" to p.muted,
-                "text" to p.text,
-            )
+            onBackgrounds(p, *p.allForegrounds())
+        }
+
+    @Test
+    fun estimatedNeverLooksLikeTheInteractiveAccent() =
+        // The old palette drew estimates in the accent colour, so an uncertainty ring looked like a selection.
+        ThemeMode.entries.forEach { mode ->
+            val p = Tokens.palette(mode)
+            assertTrue(p.estimated != p.accent, "$mode: estimated equals accent")
+        }
+
+    @Test
+    fun trustStatesAreFourDistinctColours() =
+        ThemeMode.entries.forEach { mode ->
+            val p = Tokens.palette(mode)
+            assertTrue(setOf(p.verified, p.stale, p.estimated, p.lost).size == 4, "$mode: trust colours collide")
         }
 
     @Test
@@ -75,4 +106,18 @@ class ContrastTest {
         assertTrue(ratio(Color.Black, Color.White) in 20.9..21.1)
         assertTrue(ratio(Color.White, Color.White) in 0.99..1.01)
     }
+
+    @Test
+    fun decorationStaysQuieterThanContent() =
+        // Map hierarchy: grid < lines < any state colour. Decoration (exempt from contrast minimums) must never out-shout a drone.
+        ThemeMode.entries.forEach { mode ->
+            val p = Tokens.palette(mode)
+            val grid = ratio(p.grid, p.bg)
+            val line = ratio(p.line, p.bg)
+            assertTrue(grid < line, "$mode: grid ($grid) must be quieter than line ($line)")
+            assertTrue(ratio(p.contour, p.bg) < 1.5, "$mode: contours must stay faint")
+            for (c in listOf(p.verified, p.stale, p.estimated, p.lost, p.accent)) {
+                assertTrue(ratio(c, p.bg) > line * 2, "$mode: a state colour must clearly out-contrast decoration")
+            }
+        }
 }

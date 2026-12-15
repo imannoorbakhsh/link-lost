@@ -38,6 +38,7 @@ enum class Glyph {
     Retry,
     Send,
     Play,
+    Battery,
 }
 
 @Composable
@@ -95,6 +96,11 @@ fun DrawScope.drawGlyph(
         Glyph.Estimate -> {
             circle(9f, effect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 3f * u)))
             circle(1.5f)
+        }
+        Glyph.Battery -> {
+            poly(4f to 8f, 18f to 8f, 18f to 16f, 4f to 16f, 4f to 8f)
+            line(21f, 10.5f, 21f, 13.5f)
+            line(7.5f, 12f, 11.5f, 12f)
         }
         Glyph.Lost -> {
             circle(9f)

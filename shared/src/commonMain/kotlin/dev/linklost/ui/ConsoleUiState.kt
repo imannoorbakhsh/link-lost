@@ -1,5 +1,6 @@
 package dev.linklost.ui
 
+import dev.linklost.core.command.Command
 import dev.linklost.core.command.CommandKind
 import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.DecisionCard
@@ -34,6 +35,8 @@ sealed interface UiIntent {
     /** Starts (or restarts) the guided scenario at sim time [nowMs]. */
     data class RunScenario(
         val nowMs: Long,
+        /** Which scripted scenario; the guided one unless the Chaos drawer picks another. */
+        val scenario: ScenarioSteps = GuidedScenario,
     ) : UiIntent
 
     /** Sim time moved; fires any scenario steps now due. */
@@ -91,6 +94,11 @@ sealed interface UiIntent {
 
     data object Cancel : UiIntent
 
+    /** Withdraws a queued command (the sim ignores it if the command was already sent). */
+    data class CancelCommand(
+        val commandId: String,
+    ) : UiIntent
+
     /** Glove flow: the slide gesture *is* the confirmation. */
     data class IssueNow(
         val kind: CommandKind,
@@ -146,13 +154,72 @@ data class Reduction(
 private fun ConsoleUiState.editDraft(edit: (RouteDraft) -> RouteDraft): Reduction =
     Reduction(routeDraft?.takeUnless { it.reviewing }?.let { copy(routeDraft = edit(it)) } ?: this)
 
-fun ConsoleUiState.reduce(intent: UiIntent): Reduction =
+/** True while a command of [kind] to [droneId] is queued or sent: issuing it again would only duplicate it. */
+fun List<Command>.isPending(
+    droneId: DroneId,
+    kind: CommandKind,
+): Boolean = any { it.droneId == droneId && it.kind == kind && !it.status.isTerminal }
+
+/**
+ * Decision-card choices, with duplicates removed: a drone that already has the same command queued or sent is skipped.
+ * "All: Hold" becomes one Hold per drone that does not have one pending; those drones leave the card, the others stay on it.
+ */
+private fun resolve(
+    card: DecisionCard,
+    choice: DecisionChoice,
+    commands: List<Command>,
+): List<ConsoleAction> {
+    fun resolve(c: DecisionChoice) = listOf(ConsoleAction.ResolveDecision(card.id, c))
+    return when (choice) {
+        is DecisionChoice.Issue -> if (commands.isPending(card.droneId, choice.kind)) emptyList() else resolve(choice)
+        is DecisionChoice.IssueFor -> if (commands.isPending(choice.droneId, choice.kind)) emptyList() else resolve(choice)
+        is DecisionChoice.IssueAll -> {
+            val free = card.droneIds.filterNot { commands.isPending(it, choice.kind) }
+            when {
+                free.size == card.droneIds.size -> resolve(choice)
+                else -> {
+                    val names = card.choices.filterIsInstance<DecisionChoice.IssueFor>().associate { it.droneId to it.callsign }
+                    free.flatMap { d -> resolve(DecisionChoice.IssueFor(d, names[d].orEmpty(), choice.kind)) }
+                }
+            }
+        }
+        is DecisionChoice.Retry -> {
+            val original = commands.firstOrNull { it.id == choice.commandId }
+            if (original != null && commands.isPending(original.droneId, original.kind)) emptyList() else resolve(choice)
+        }
+        DecisionChoice.Dismiss -> resolve(choice)
+    }
+}
+
+/**
+ * Pure UI reducer. [commands] is the latest command list from the snapshot; it is only read to block duplicates
+ * (a second Hold while the first is still queued or sent never reaches the sim).
+ */
+fun ConsoleUiState.reduce(
+    intent: UiIntent,
+    commands: List<Command> = emptyList(),
+): Reduction =
     when (intent) {
         is UiIntent.Select -> Reduction(copy(selected = intent.id, staged = staged?.takeIf { it.droneId == intent.id }))
-        is UiIntent.Stage -> Reduction(selected?.let { copy(staged = StagedCommand(it, intent.kind)) } ?: this)
+        is UiIntent.Stage ->
+            Reduction(
+                selected?.takeUnless { commands.isPending(it, intent.kind) }?.let { copy(staged = StagedCommand(it, intent.kind)) }
+                    ?: this,
+            )
         UiIntent.ConfirmStaged ->
-            staged?.let { Reduction(copy(staged = null), listOf(ConsoleAction.IssueCommand(it.droneId, it.kind))) }
-                ?: Reduction(this)
+            staged?.let {
+                val actions =
+                    if (commands.isPending(
+                            it.droneId,
+                            it.kind,
+                        )
+                    ) {
+                        emptyList()
+                    } else {
+                        listOf(ConsoleAction.IssueCommand(it.droneId, it.kind))
+                    }
+                Reduction(copy(staged = null), actions)
+            } ?: Reduction(this)
         UiIntent.Cancel ->
             when {
                 staged != null -> Reduction(copy(staged = null))
@@ -160,17 +227,18 @@ fun ConsoleUiState.reduce(intent: UiIntent): Reduction =
                 else -> Reduction(this)
             }
         is UiIntent.IssueNow ->
-            selected?.let { Reduction(copy(staged = null), listOf(ConsoleAction.IssueCommand(it, intent.kind))) }
-                ?: Reduction(this)
-        is UiIntent.Resolve ->
-            Reduction(copy(selected = intent.card.droneId), listOf(ConsoleAction.ResolveDecision(intent.card.id, intent.choice)))
+            selected?.takeUnless { commands.isPending(it, intent.kind) }?.let {
+                Reduction(copy(staged = null), listOf(ConsoleAction.IssueCommand(it, intent.kind)))
+            } ?: Reduction(this)
+        is UiIntent.CancelCommand -> Reduction(this, listOf(ConsoleAction.CancelCommand(intent.commandId)))
+        is UiIntent.Resolve -> Reduction(copy(selected = intent.card.droneId), resolve(intent.card, intent.choice, commands))
         UiIntent.ToggleTheme -> Reduction(copy(theme = if (theme == ThemeMode.Day) ThemeMode.Night else ThemeMode.Day))
         UiIntent.ToggleDensity ->
             Reduction(copy(density = if (density == DensityMode.Glove) DensityMode.Desktop else DensityMode.Glove, staged = null))
         UiIntent.ToggleChaos -> Reduction(copy(chaosOpen = !chaosOpen))
         is UiIntent.Chaos -> Reduction(this, listOf(intent.action))
         is UiIntent.RunScenario -> {
-            val (run, actions) = ScenarioRun(intent.nowMs).advance(intent.nowMs)
+            val (run, actions) = ScenarioRun(intent.nowMs, scenario = intent.scenario).advance(intent.nowMs)
             Reduction(copy(scenario = run, introDismissed = true, staged = null), actions)
         }
         is UiIntent.ScenarioTick -> {

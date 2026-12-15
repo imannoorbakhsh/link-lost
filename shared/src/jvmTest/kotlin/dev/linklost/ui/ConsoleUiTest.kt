@@ -55,7 +55,11 @@ class ConsoleUiTest {
         val sim = ConsoleSimulation()
         sim.advanceBy(5_000)
         sim.dispatch(ConsoleAction.DropLink)
-        return sim.advanceBy(lostForMs)
+        if (lostForMs < 25_000) return sim.advanceBy(lostForMs)
+        // A drop lasts 30 s; extend it so the link is still down when the test looks (drones that report again leave the card).
+        sim.advanceBy(25_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        return sim.advanceBy(lostForMs - 25_000)
     }
 
     /** The real stateful host, on a controller that only moves when the test calls step(). */

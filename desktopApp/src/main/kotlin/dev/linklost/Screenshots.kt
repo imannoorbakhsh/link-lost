@@ -14,6 +14,8 @@ import dev.linklost.designsystem.LinkLostTheme
 import dev.linklost.designsystem.ThemeMode
 import dev.linklost.ui.ConsoleScreen
 import dev.linklost.ui.ConsoleUiState
+import dev.linklost.ui.Motion
+import dev.linklost.ui.MotionTracker
 import dev.linklost.ui.RouteDraft
 import dev.linklost.ui.ScenarioRun
 import org.jetbrains.skia.EncodedImageFormat
@@ -21,6 +23,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.io.File
+import java.util.IdentityHashMap
 
 /**
  * Renders the real console from deterministic sim states into PNGs (docs/screenshots).
@@ -34,7 +37,25 @@ private data class Shot(
     val heightPx: Int = 900,
 )
 
-private fun sim(setup: ConsoleSimulation.() -> Unit): ConsoleSnapshot = ConsoleSimulation().apply(setup).snapshot
+/** Runs the sim tick by tick so the map's velocity lines come from real successive reports, as in the app. */
+private class TrackedSim {
+    val inner = ConsoleSimulation()
+    var tracker = MotionTracker()
+
+    fun dispatch(action: ConsoleAction) = inner.dispatch(action)
+
+    fun advanceBy(ms: Long) {
+        repeat(((ms + ConsoleSimulation.TICK_MS - 1) / ConsoleSimulation.TICK_MS).toInt()) { tracker = tracker.update(inner.tick()) }
+    }
+}
+
+/** Motion per rendered snapshot, looked up by identity at render time. */
+private val motions = IdentityHashMap<ConsoleSnapshot, Map<DroneId, Motion>>()
+
+private fun sim(setup: TrackedSim.() -> Unit): ConsoleSnapshot {
+    val t = TrackedSim().apply(setup)
+    return t.inner.snapshot.also { motions[it] = t.tracker.motion }
+}
 
 private val normal = sim { advanceBy(20_000) }
 
@@ -59,6 +80,16 @@ private val commandFailed =
         advanceBy(5_000)
         dispatch(ConsoleAction.IssueCommand(DroneId(4), CommandKind.ResumeRoute))
         advanceBy(3_000)
+    }
+
+private val commandQueued =
+    sim {
+        advanceBy(5_000)
+        dispatch(ConsoleAction.DropLink)
+        advanceBy(1_000)
+        dispatch(ConsoleAction.IssueCommand(DroneId(1), CommandKind.HoldPosition))
+        dispatch(ConsoleAction.IssueCommand(DroneId(1), CommandKind.ReturnHome))
+        advanceBy(6_000)
     }
 
 private val scenarioRunning =
@@ -89,10 +120,15 @@ private fun shots(): List<Shot> {
         Shot("12-narrow-glove-gnss-day", gnssJammed, day.copy(density = DensityMode.Glove), widthPx = 420, heightPx = 900),
         Shot("13-chaos-drawer-night", normal, night.copy(chaosOpen = true)),
         Shot("14-scenario-running-night", scenarioRunning, night.copy(scenario = ScenarioRun(startedAtMs = 2_000, nextStep = 2))),
+        // The layout promise at a real window size: decision cards and the selected drone in view without scrolling.
+        Shot("15-link-lost-selected-night", linkLost, night.copy(selected = DroneId(1))),
+        Shot("16-link-lost-selected-day", linkLost, day.copy(selected = DroneId(1))),
+        // The command dock mid-flight: Hold queued during an outage, counting down to its expiry.
+        Shot("17-command-queued-night", commandQueued, night.copy(selected = DroneId(1))),
     )
 }
 
-/** Six states x four variants (day, night, glove, narrow): taller frames so the side panel content is in view. */
+/** Eight states x four variants (day, night, glove, narrow): taller frames so the side panel content is in view. */
 private fun stateMatrix(): List<Shot> {
     val kestrel = DroneId(1)
     val videoStale =
@@ -119,6 +155,21 @@ private fun stateMatrix(): List<Shot> {
             dispatch(ConsoleAction.DropLink)
             advanceBy(8_000)
         }
+    val reconnected =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(2_000)
+            dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+            advanceBy(33_000)
+        }
+    val jammedLinkLost =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.SetGnssJammed(true))
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(15_000)
+        }
     val route = normal.drone(kestrel)!!.route
     val reviewOk = RouteDraft(kestrel, route, reviewing = true)
     val reviewBlocked = RouteDraft(kestrel, route + Vec2(3_950.0, 2_950.0), reviewing = true)
@@ -131,21 +182,78 @@ private fun stateMatrix(): List<Shot> {
             Triple("route-review", normal, base.copy(routeDraft = reviewOk)),
             Triple("route-blocked", normal, base.copy(routeDraft = reviewBlocked)),
             Triple("grouped-cards", grouped, base),
+            Triple("jammed-link-lost", jammedLinkLost, base),
+            Triple("reconnect-card", reconnected, base),
         )
     return states.flatMap { (name, snap, ui) ->
         listOf(
             Shot("$name-day", snap, ui.copy(theme = ThemeMode.Day), heightPx = 1_500),
             Shot("$name-night", snap, ui.copy(theme = ThemeMode.Night), heightPx = 1_500),
-            Shot("$name-glove", snap, ui.copy(theme = ThemeMode.Night, density = DensityMode.Glove), heightPx = 1_500),
+            // Glove cards are tall: at 1 500 px the reconnect card was cut off below the frame.
+            Shot("$name-glove", snap, ui.copy(theme = ThemeMode.Night, density = DensityMode.Glove), heightPx = 2_600),
             Shot("$name-narrow", snap, ui.copy(theme = ThemeMode.Day), widthPx = 420, heightPx = 2_000),
         )
     }
 }
 
+/**
+ * The per-step design-review set: normal, link lost, GNSS jammed and reconnect, each in day, night, glove and narrow.
+ * Frames are tall enough that the whole side panel (it scrolls in the app) is in view.
+ */
+private fun reviewSet(): List<Shot> {
+    val kestrel = DroneId(1)
+    val linkLostState =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(2_000)
+            dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+            advanceBy(23_000)
+            dispatch(ConsoleAction.DropLink) // keep the link down so the grouped card is on screen
+            advanceBy(8_000)
+        }
+    val jammed =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.SetGnssJammed(true))
+            advanceBy(30_000)
+        }
+    val reconnected =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.SetGnssJammed(true))
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(2_000)
+            dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition))
+            advanceBy(33_000)
+        }
+    val base = ConsoleUiState(introDismissed = true, selected = kestrel)
+    return listOf("normal" to normal, "link-lost" to linkLostState, "gnss-jammed" to jammed, "reconnect" to reconnected)
+        .flatMap { (name, snap) ->
+            listOf(
+                Shot("$name-day", snap, base.copy(theme = ThemeMode.Day), heightPx = 2_200),
+                Shot("$name-night", snap, base.copy(theme = ThemeMode.Night), heightPx = 2_200),
+                Shot("$name-glove", snap, base.copy(theme = ThemeMode.Night, density = DensityMode.Glove), heightPx = 3_400),
+                Shot("$name-narrow", snap, base.copy(theme = ThemeMode.Day), widthPx = 420, heightPx = 4_400),
+            )
+        }
+}
+
+/** Two renders side by side at full width, so a review sheet stays readable. */
+private fun pairSheet(
+    a: Image,
+    b: Image,
+): Image {
+    val surface = Surface.makeRasterN32Premul(a.width + b.width, maxOf(a.height, b.height))
+    surface.canvas.drawImage(a, 0f, 0f)
+    surface.canvas.drawImage(b, a.width.toFloat(), 0f)
+    return surface.makeImageSnapshot()
+}
+
 private fun render(shot: Shot): Image =
     ImageComposeScene(shot.widthPx, shot.heightPx, Density(1f)) {
         LinkLostTheme(theme = shot.ui.theme, density = shot.ui.density) {
-            ConsoleScreen(shot.snapshot, shot.ui, {})
+            ConsoleScreen(shot.snapshot, shot.ui, {}, motion = motions[shot.snapshot].orEmpty())
         }
     }.use { scene ->
         // A few frames so bundled fonts finish loading before capture.
@@ -180,5 +288,12 @@ fun main(args: Array<String>) {
     stateMatrix().chunked(4).forEach { variants ->
         val images = variants.map { shot -> render(shot).also { it.writePng(File(states, "${shot.name}.png")) } }
         contactSheet(images).writePng(File(sheets, "${variants.first().name.substringBeforeLast("-")}.png"))
+    }
+    val review = File(out, "review").apply { mkdirs() }
+    reviewSet().chunked(4).forEach { variants ->
+        val (day, night, glove, narrow) = variants.map { shot -> render(shot).also { it.writePng(File(review, "${shot.name}.png")) } }
+        val state = variants.first().name.substringBeforeLast("-")
+        pairSheet(day, night).writePng(File(sheets, "review-$state-day-night.png"))
+        pairSheet(glove, narrow).writePng(File(sheets, "review-$state-glove-narrow.png"))
     }
 }

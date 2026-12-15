@@ -61,6 +61,26 @@ class LabelLayoutTest {
     }
 
     @Test
+    fun aLabelNearTheRightEdgeFlipsLeftInsteadOfTouchingTheEdge() {
+        // The narrow-layout bug: right-hand labels were pushed flush against the edge.
+        val b = placeLabels(listOf(req(900f, 300f)), w, h, margin = 8f).single()
+        assertTrue(b.right <= 900f, "expected the label left of its anchor, got $b")
+        assertTrue(b.left >= 8f && b.right <= w - 8f)
+    }
+
+    @Test
+    fun marginIsKeptFromEveryEdge() {
+        val boxes = placeLabels(listOf(req(995f, 5f), req(2f, 598f), req(500f, 2f)), w, h, margin = 8f)
+        for (b in boxes) assertTrue(b.left >= 8f && b.top >= 8f && b.right <= w - 8f && b.bottom <= h - 8f, "$b within 8 px of an edge")
+    }
+
+    @Test
+    fun aLabelWiderThanTheSpaceBetweenMarginsDoesNotCrash() {
+        val b = placeLabels(listOf(LabelRequest(50f, 20f, width = 195f, height = 20f, gap = 4f)), 200f, 40f, margin = 8f).single()
+        assertTrue(b.left >= 0f && b.right <= 200f)
+    }
+
+    @Test
     fun placementIsDeterministic() {
         val input = listOf(req(500f, 300f), req(520f, 302f), req(530f, 290f))
         assertEquals(placeLabels(input, w, h), placeLabels(input, w, h))

@@ -62,10 +62,10 @@ data class StateStyle(
 
 fun EpistemicKind.style(): StateStyle =
     when (this) {
-        EpistemicKind.Verified -> StateStyle(Tone.Ok, Glyph.Check, "Verified", LineStyle.Solid)
-        EpistemicKind.Stale -> StateStyle(Tone.Warn, Glyph.Clock, "Stale", LineStyle.Dashed)
-        EpistemicKind.Extrapolated -> StateStyle(Tone.Accent, Glyph.Estimate, "Extrapolated", LineStyle.Dotted)
-        EpistemicKind.Lost -> StateStyle(Tone.Danger, Glyph.Lost, "Lost", LineStyle.Sparse)
+        EpistemicKind.Verified -> StateStyle(Tone.Verified, Glyph.Check, "Verified", LineStyle.Solid)
+        EpistemicKind.Stale -> StateStyle(Tone.Stale, Glyph.Clock, "Stale", LineStyle.Dashed)
+        EpistemicKind.Extrapolated -> StateStyle(Tone.Estimated, Glyph.Estimate, "Extrapolated", LineStyle.Dotted)
+        EpistemicKind.Lost -> StateStyle(Tone.Lost, Glyph.Lost, "Lost", LineStyle.Sparse)
     }
 
 /** Never claims success before the drone acknowledged. */
@@ -76,6 +76,8 @@ fun CommandStatus.style(): StateStyle =
         CommandStatus.Acknowledged -> StateStyle(Tone.Ok, Glyph.Check, "Acknowledged by drone", LineStyle.Solid)
         CommandStatus.TimedOut -> StateStyle(Tone.Danger, Glyph.Warning, "Timed out · outcome unknown", LineStyle.Sparse)
         CommandStatus.Failed -> StateStyle(Tone.Danger, Glyph.Lost, "Failed", LineStyle.Sparse)
+        // Withdrawn by the operator: nothing happened, so it is quiet, but still said in words and a line style.
+        CommandStatus.Cancelled -> StateStyle(Tone.Muted, Glyph.Close, "Cancelled by operator", LineStyle.Sparse)
     }
 
 fun Severity.style(): StateStyle =
@@ -92,17 +94,27 @@ fun lastSeenText(
 
 // ---------- status badge ----------
 
+/**
+ * Icon + words + colour, plus a line-style outline. A healthy status may drop the outline ([outlined] = false) so the
+ * screen stays calm; problems keep it, which makes "something is wrong" visible without relying on colour.
+ */
 @Composable
 fun StatusBadge(
     label: String,
     style: StateStyle,
     modifier: Modifier = Modifier,
+    outlined: Boolean = true,
 ) {
     Row(
         modifier =
             modifier
-                .styledOutline(LinkLost.palette.color(style.tone), LinkLost.strokes.hairline, LinkLost.radii.sm, style.line)
-                .padding(horizontal = LinkLost.spacing.sm, vertical = LinkLost.spacing.xs)
+                .then(
+                    if (outlined) {
+                        Modifier.styledOutline(LinkLost.palette.color(style.tone), LinkLost.strokes.hairline, LinkLost.radii.sm, style.line)
+                    } else {
+                        Modifier
+                    },
+                ).padding(horizontal = LinkLost.spacing.sm, vertical = LinkLost.spacing.xs)
                 .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -142,24 +154,29 @@ fun <T> TelemetryValue(
     modifier: Modifier = Modifier,
     /** Hide the "Stale · Last seen" line when the caller shows one shared line for several values. */
     showStatusLine: Boolean = true,
+    /** Muted unit after the number ("m", "%", "°"), so the digits stay comparable down the column. */
+    unit: String? = null,
 ) {
     val style = value.kind.style()
-    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
-        LlText(label, role = TextRole.Small, tone = Tone.Muted)
+    // A readout cell: uppercase muted label above the trust icon, a semi-bold tabular value and its muted unit.
+    Column(modifier.semantics(mergeDescendants = true) {}) {
+        LlText(label, role = TextRole.Label, tone = Tone.Muted, maxLines = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             GlyphIcon(style.glyph, style.tone)
             when (value) {
-                is Epistemic.Verified -> LlText(format(value.value), role = TextRole.Numeric)
-                is Epistemic.Stale -> LlText(format(value.value), role = TextRole.Numeric)
-                is Epistemic.Extrapolated -> LlText("≈ ${format(value.value)}", role = TextRole.Numeric)
+                is Epistemic.Verified -> LlText(format(value.value), role = TextRole.Value, maxLines = 1)
+                is Epistemic.Stale -> LlText(format(value.value), role = TextRole.Value, maxLines = 1)
+                is Epistemic.Extrapolated -> LlText("≈ ${format(value.value)}", role = TextRole.Value, maxLines = 1)
                 is Epistemic.Lost ->
                     LlText(
                         value.lastKnown?.let(format) ?: "—",
-                        role = TextRole.Numeric,
+                        role = TextRole.Value,
                         tone = Tone.Muted,
                         strikethrough = value.lastKnown != null,
+                        maxLines = 1,
                     )
             }
+            if (unit != null) LlText(unit, role = TextRole.Small, tone = Tone.Muted, maxLines = 1)
         }
         if (value !is Epistemic.Verified && showStatusLine) {
             val extra = (value as? Epistemic.Extrapolated)?.let { " ±${it.uncertaintyM.roundToInt()} m" } ?: ""
@@ -170,7 +187,11 @@ fun <T> TelemetryValue(
 
 // ---------- buttons ----------
 
-enum class Emphasis { Primary, Secondary }
+/**
+ * Primary: filled, the one action that answers "what next". Secondary: outlined. Quiet: text only, for settings that
+ * should not compete with the situation (theme, density); the outline appears while pressed, the focus ring as always.
+ */
+enum class Emphasis { Primary, Secondary, Quiet }
 
 @Composable
 fun LlButton(
@@ -197,11 +218,17 @@ fun LlButton(
             modifier
                 .interactive(onClick, enabled = enabled, interactionSource = source)
                 .then(if (filled) Modifier.background(palette.accent, shape) else Modifier)
-                .styledOutline(
-                    color = if (pressed) palette.text else palette.color(if (enabled) Tone.Accent else Tone.Muted),
-                    width = if (pressed) LinkLost.strokes.bold else LinkLost.strokes.hairline,
-                    radius = LinkLost.radii.md,
-                    style = if (enabled) LineStyle.Solid else LineStyle.Dotted,
+                .then(
+                    if (emphasis == Emphasis.Quiet && !pressed) {
+                        Modifier
+                    } else {
+                        Modifier.styledOutline(
+                            color = if (pressed) palette.text else palette.color(if (enabled) Tone.Accent else Tone.Muted),
+                            width = if (pressed) LinkLost.strokes.bold else LinkLost.strokes.hairline,
+                            radius = LinkLost.radii.md,
+                            style = if (enabled) LineStyle.Solid else LineStyle.Dotted,
+                        )
+                    },
                 ).padding(horizontal = LinkLost.density.padding, vertical = LinkLost.spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -219,20 +246,38 @@ fun CommandButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** The time that matters for [lastStatus] ("expires in 12 s"); shown beside the status words, never instead of them. */
+    deadline: String? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
         LlButton(label, onClick, Modifier.fillMaxWidth().testTag("command-$label"), enabled = enabled)
-        if (lastStatus != null) {
-            val s = lastStatus.style()
-            Row(
-                Modifier.semantics(mergeDescendants = true) {}.testTag("command-status-$label"),
-                horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlyphIcon(s.glyph, s.tone)
-                LlText(s.label, role = TextRole.Small, tone = s.tone)
-            }
-        }
+        if (lastStatus != null) CommandStatusBadge(label, lastStatus, deadline)
+    }
+}
+
+/**
+ * Whether a command got through, readable at a glance: an outlined badge with the state's icon, words and line style
+ * (solid only once the drone acknowledged), plus the deadline that matters in that state.
+ */
+@Composable
+fun CommandStatusBadge(
+    label: String,
+    status: CommandStatus,
+    deadline: String? = null,
+) {
+    val s = status.style()
+    FlowRow(
+        Modifier
+            .styledOutline(LinkLost.palette.color(s.tone), LinkLost.strokes.hairline, LinkLost.radii.sm, s.line)
+            .padding(horizontal = LinkLost.spacing.sm, vertical = LinkLost.spacing.xs)
+            .semantics(mergeDescendants = true) {}
+            .testTag("command-status-$label"),
+        horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(s.glyph, s.tone)
+        LlText(s.label, role = TextRole.Small, tone = s.tone)
+        if (deadline != null) LlText("· $deadline", role = TextRole.Small, tone = Tone.Muted)
     }
 }
 
@@ -318,36 +363,41 @@ fun DroneRow(
 ) {
     val palette = LinkLost.palette
     val trust = drone.position.kind.style()
-    // Stacked, not side by side: a wide trust badge must never squeeze the callsign.
+    // Two lines: callsign and trust badge, then mode and battery. The callsign keeps its width; the badge takes the rest.
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .interactive(onClick, role = Role.Tab, onClickLabel = "Select ${drone.callsign}")
                 .semantics { this.selected = selected }
-                .background(palette.surface, RoundedCornerShape(LinkLost.radii.md))
+                .background(if (selected) palette.selected else palette.elevated, RoundedCornerShape(LinkLost.radii.md))
                 .styledOutline(
                     if (selected) palette.accent else palette.line,
-                    if (selected) LinkLost.strokes.bold else LinkLost.strokes.hairline,
+                    LinkLost.strokes.hairline,
                     LinkLost.radii.md,
                     LineStyle.Solid,
-                ).padding(LinkLost.density.padding)
+                ).padding(horizontal = LinkLost.density.padding, vertical = LinkLost.spacing.xs)
                 .testTag("drone-row-${drone.id.number}"),
         verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             if (keyHint != null) LlText(keyHint, role = TextRole.Numeric, tone = Tone.Muted)
             LlText(drone.callsign, role = TextRole.BodyStrong, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            EpistemicBadge(drone.position, nowMs)
+        }
+        // "Selected" sits on the second line, so it never squeezes the trust badge on the first.
+        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            val battery = drone.batteryPct.bestValue
+            LlText(
+                (drone.mode.bestValue?.label ?: "Mode unknown") + " · " + (battery?.let { "Battery ${it.roundToInt()} %" } ?: "Battery —"),
+                Modifier.weight(1f),
+                role = TextRole.Small,
+                tone = if (drone.batteryPct.kind == EpistemicKind.Verified) Tone.Muted else trust.tone,
+                maxLines = 1,
+            )
             if (selected) LlText("Selected", role = TextRole.Small, tone = Tone.Accent, maxLines = 1)
         }
-        val battery = drone.batteryPct.bestValue
-        LlText(
-            (drone.mode.bestValue?.label ?: "Mode unknown") + " · " + (battery?.let { "Battery ${it.roundToInt()} %" } ?: "Battery —"),
-            role = TextRole.Small,
-            tone = if (drone.batteryPct.kind == EpistemicKind.Verified) Tone.Muted else trust.tone,
-            maxLines = 1,
-        )
-        EpistemicBadge(drone.position, nowMs)
     }
 }
 
@@ -359,6 +409,8 @@ fun DecisionCardView(
     nowMs: Long,
     onChoice: (DecisionChoice) -> Unit,
     modifier: Modifier = Modifier,
+    /** Replaces the plain detail text with structured content (e.g. the reconnect card's delta badges). */
+    body: (@Composable () -> Unit)? = null,
 ) {
     val palette = LinkLost.palette
     val sev = card.severity.style()
@@ -367,11 +419,11 @@ fun DecisionCardView(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(palette.surface, RoundedCornerShape(LinkLost.radii.md))
-                .styledOutline(palette.color(sev.tone), LinkLost.strokes.regular, LinkLost.radii.md, sev.line)
+                .background(palette.elevated, RoundedCornerShape(LinkLost.radii.md))
+                .styledOutline(palette.color(sev.tone), LinkLost.strokes.hairline, LinkLost.radii.md, sev.line)
                 .padding(LinkLost.density.padding)
                 .testTag("decision-${card.id}"),
-        verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
             GlyphIcon(sev.glyph, sev.tone)
@@ -380,18 +432,28 @@ fun DecisionCardView(
             LlText("Raised ${formatMmSs(nowMs - card.createdAtMs)} ago", role = TextRole.Small, tone = Tone.Muted)
         }
         LlText(card.title, role = TextRole.BodyStrong)
-        if (card.detail.isNotEmpty()) LlText(card.detail, role = TextRole.Small, tone = Tone.Muted)
+        when {
+            body != null -> body()
+            card.detail.isNotEmpty() -> LlText(card.detail, role = TextRole.Small, tone = Tone.Muted)
+        }
         val perDrone = card.choices.filterIsInstance<DecisionChoice.IssueFor>()
         ChoiceButtons(card.choices - perDrone.toSet(), glove, onChoice, firstIsPrimary = true)
-        // Grouped card: one row per drone, so each can be handled on its own.
+        // Grouped card: one line per drone (name, then its actions), so a four-drone card stays short. In glove mode the
+        // name gets its own line and the three 56 dp actions share the next, so no action wraps on its own.
         perDrone.groupBy { it.droneId }.forEach { (droneId, choices) ->
-            Column(
-                Modifier.fillMaxWidth().testTag("decision-${card.id}-drone-${droneId.number}"),
-                verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
-            ) {
-                LlText("${droneId.number} ${choices.first().callsign}", role = TextRole.BodyStrong)
-                // Wrapped, never stacked: stacking 3 per drone made a 4-drone card fill the glove panel.
-                ChoiceButtons(choices, glove = false, onChoice = onChoice, firstIsPrimary = false)
+            val name = "${droneId.number} ${choices.first().callsign}"
+            val tag = Modifier.fillMaxWidth().testTag("decision-${card.id}-drone-${droneId.number}")
+            val gap = Arrangement.spacedBy(LinkLost.density.gap)
+            if (glove) {
+                Column(tag, verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
+                    LlText(name, role = TextRole.BodyStrong, maxLines = 1)
+                    Row(horizontalArrangement = gap) { choices.forEach { c -> LlButton(c.label, { onChoice(c) }) } }
+                }
+            } else {
+                FlowRow(tag, horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
+                    LlText(name, Modifier.width(LinkLost.layout.labelColumn), TextRole.BodyStrong, maxLines = 1)
+                    choices.forEach { c -> LlButton(c.label, { onChoice(c) }) }
+                }
             }
         }
     }

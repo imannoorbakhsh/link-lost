@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import dev.linklost.designsystem.generated.GeneratedTokens
 import dev.linklost.designsystem.resources.Res
 import dev.linklost.designsystem.resources.plex_mono_medium
@@ -22,16 +23,33 @@ import org.jetbrains.compose.resources.Font
 
 @Immutable
 data class Palette(
+    /**
+     * Step 0 of three luminance steps (map < panels < elevated, in both themes): the map canvas and the page behind panels.
+     */
     val bg: Color,
+    /** The top status strip (same step as panels). */
+    val header: Color,
+    /** Step 1: panels (roster, side panel). */
     val surface: Color,
+    /** Step 2: cards and controls that sit on a panel (decision cards, drone rows, the command dock, the map legend). */
+    val elevated: Color,
+    /** The selected row. Always paired with a bold outline and the word "Selected". */
+    val selected: Color,
     val text: Color,
     val muted: Color,
     val accent: Color,
     val ok: Color,
     val warn: Color,
     val danger: Color,
-    /** Decorative dividers and map grid. Exempt from contrast rules; never the only cue. */
+    // Trust states. Separate from ok/warn/danger (commands, severities) so an estimate never shares the interactive accent.
+    val verified: Color,
+    val stale: Color,
+    val estimated: Color,
+    val lost: Color,
+    /** Decorative dividers, distance rings and other drones' routes. Exempt from contrast rules; never the only cue. */
     val line: Color,
+    /** The map grid: one step quieter than [line], so it never competes with a drone. Decorative, exempt. */
+    val grid: Color,
     /** Decorative terrain contours. Exempt from contrast rules. */
     val contour: Color,
 )
@@ -65,6 +83,10 @@ data class LayoutTokens(
     val sidePanel: Dp,
     val rosterPanel: Dp,
     val topBar: Dp,
+    /** Telemetry label column, so values line up under each other. */
+    val labelColumn: Dp,
+    /** Label column of the Situation block ("Current:", "Estimated:", "Next:"), so the answers line up. */
+    val statusColumn: Dp,
 )
 
 @Immutable
@@ -76,7 +98,11 @@ data class TypeSize(
 @Immutable
 data class TypeScale(
     val small: TypeSize,
+    /** Field labels: rendered uppercase and muted, above or beside a value. */
+    val label: TypeSize,
     val body: TypeSize,
+    /** Values under a label: semi-bold with tabular figures, so digits line up and do not jitter. */
+    val value: TypeSize,
     val title: TypeSize,
 )
 
@@ -88,12 +114,15 @@ data class DensityTokens(
     val padding: Dp,
 )
 
+/** Uppercase labels need a little tracking to stay readable at 12 sp. */
+private const val LABEL_TRACKING = 0.04
+
 enum class ThemeMode { Day, Night }
 
 enum class DensityMode { Glove, Desktop }
 
 /** Semantic colour roles. Components ask for a role, never a raw colour. */
-enum class Tone { Text, Muted, Accent, Ok, Warn, Danger, OnAccent }
+enum class Tone { Text, Muted, Accent, Ok, Warn, Danger, OnAccent, Verified, Stale, Estimated, Lost }
 
 fun Palette.color(tone: Tone): Color =
     when (tone) {
@@ -105,6 +134,10 @@ fun Palette.color(tone: Tone): Color =
         Tone.Danger -> danger
         // Measured: bg on accent is 6.4:1 (day) and 9.0:1 (night); text on accent fails at night.
         Tone.OnAccent -> bg
+        Tone.Verified -> verified
+        Tone.Stale -> stale
+        Tone.Estimated -> estimated
+        Tone.Lost -> lost
     }
 
 /** Translucent fill of a tone (uncertainty areas, heading cones). Always paired with an outline. */
@@ -121,9 +154,13 @@ data class TextStyles(
     val title: TextStyle,
     /** Tabular figures (monospaced) so changing numbers do not jitter. */
     val numeric: TextStyle,
+    /** Uppercase, slightly tracked field label. [LlText] uppercases it on screen and keeps the original words for accessibility. */
+    val label: TextStyle,
+    /** Semi-bold value with tabular figures (OpenType `tnum`), for numbers read at a glance. */
+    val value: TextStyle,
 )
 
-enum class TextRole { Small, Body, BodyStrong, Title, Numeric }
+enum class TextRole { Small, Body, BodyStrong, Title, Numeric, Label, Value }
 
 fun TextStyles.of(role: TextRole): TextStyle =
     when (role) {
@@ -132,6 +169,8 @@ fun TextStyles.of(role: TextRole): TextStyle =
         TextRole.BodyStrong -> bodyStrong
         TextRole.Title -> title
         TextRole.Numeric -> numeric
+        TextRole.Label -> label
+        TextRole.Value -> value
     }
 
 object Tokens {
@@ -204,6 +243,22 @@ fun LinkLostTheme(
                         fontWeight = FontWeight.Medium,
                         fontSize = scale.body.size,
                         lineHeight = scale.body.lineHeight,
+                    ),
+                label =
+                    TextStyle(
+                        fontFamily = sans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = scale.label.size,
+                        lineHeight = scale.label.lineHeight,
+                        letterSpacing = LABEL_TRACKING.em,
+                    ),
+                value =
+                    TextStyle(
+                        fontFamily = sans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = scale.value.size,
+                        lineHeight = scale.value.lineHeight,
+                        fontFeatureSettings = "tnum",
                     ),
             )
         }

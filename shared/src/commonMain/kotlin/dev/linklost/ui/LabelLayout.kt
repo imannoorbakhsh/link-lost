@@ -31,22 +31,29 @@ data class LabelRequest(
 
 /**
  * Greedy, deterministic label placement. Each label tries eight positions around its anchor
- * (right first, then left, above, below) and takes the first that stays inside the bounds and does
- * not overlap any [obstacles] or previously placed label. If every position collides, it takes the
- * one with the least overlap, so a label is never dropped.
+ * (right first, then left, above, below). It takes the first that fits inside the bounds (kept [margin]
+ * away from every edge) as it is and overlaps nothing in [obstacles] or already placed; then the first
+ * free one after being pushed inside the bounds; and if every position collides, the one with the least
+ * overlap, so a label is never dropped. Preferring unpushed positions is what stops a label near the
+ * right edge from being squashed against it instead of flipping to the left.
  */
 fun placeLabels(
     requests: List<LabelRequest>,
     boundsWidth: Float,
     boundsHeight: Float,
     obstacles: List<LabelBox> = emptyList(),
+    margin: Float = 0f,
 ): List<LabelBox> {
     val taken = obstacles.toMutableList()
     return requests.map { r ->
-        val candidates = candidates(r).map { clamp(it, boundsWidth, boundsHeight) }
+        val raw = candidates(r)
+        val clamped = raw.map { clamp(it, boundsWidth, boundsHeight, margin) }
+
+        fun free(c: LabelBox) = taken.none { it.overlapArea(c) > 0f }
         val chosen =
-            candidates.firstOrNull { c -> taken.none { it.overlapArea(c) > 0f } }
-                ?: candidates.minBy { c -> taken.sumOf { it.overlapArea(c).toDouble() } }
+            raw.indices.firstOrNull { i -> raw[i] == clamped[i] && free(raw[i]) }?.let { raw[it] }
+                ?: clamped.firstOrNull(::free)
+                ?: clamped.minBy { c -> taken.sumOf { it.overlapArea(c).toDouble() } }
         taken += chosen
         chosen
     }
@@ -70,8 +77,10 @@ private fun clamp(
     b: LabelBox,
     boundsWidth: Float,
     boundsHeight: Float,
-): LabelBox =
-    b.copy(
-        left = b.left.coerceIn(0f, max(0f, boundsWidth - b.width)),
-        top = b.top.coerceIn(0f, max(0f, boundsHeight - b.height)),
-    )
+    margin: Float,
+): LabelBox {
+    // hi first, lo never above it: a label wider than the space between the margins still gets a valid range.
+    val hiX = max(0f, boundsWidth - margin - b.width)
+    val hiY = max(0f, boundsHeight - margin - b.height)
+    return b.copy(left = b.left.coerceIn(min(margin, hiX), hiX), top = b.top.coerceIn(min(margin, hiY), hiY))
+}

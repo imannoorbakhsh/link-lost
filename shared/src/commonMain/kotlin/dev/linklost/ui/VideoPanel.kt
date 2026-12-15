@@ -79,7 +79,7 @@ fun VideoPanel(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .background(palette.bg)
-                .styledOutline(palette.color(style.tone), LinkLost.strokes.regular, LinkLost.radii.sm, style.line)
+                .styledOutline(palette.color(style.tone), LinkLost.strokes.hairline, LinkLost.radii.sm, style.line)
                 .semantics { contentDescription = "Camera: $state" },
         ) {
             if (frame != null) {

@@ -19,6 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -31,15 +35,19 @@ fun LlText(
     tone: Tone = Tone.Text,
     maxLines: Int = Int.MAX_VALUE,
     strikethrough: Boolean = false,
+    align: TextAlign = TextAlign.Start,
 ) {
     val style = LinkLost.text.of(role)
+    // Labels are uppercase on screen only; screen readers and tests get the original words (uppercase is often spelled out).
+    val label = role == TextRole.Label
     BasicText(
-        text = text,
-        modifier = modifier,
+        text = if (label) text.uppercase() else text,
+        modifier = if (label) modifier.clearAndSetSemantics { this.text = AnnotatedString(text) } else modifier,
         style =
             style.copy(
                 color = LinkLost.palette.color(tone),
                 textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
+                textAlign = align,
             ),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,

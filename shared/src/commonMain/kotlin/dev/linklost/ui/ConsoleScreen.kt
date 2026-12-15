@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.linklost.core.command.CommandKind
 import dev.linklost.core.command.CommandStatus
+import dev.linklost.core.console.BuiltInScenarios
 import dev.linklost.core.console.ChaosDefaults
 import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.ConsoleController
@@ -48,8 +49,8 @@ import dev.linklost.core.epistemic.Epistemic
 import dev.linklost.core.epistemic.EpistemicKind
 import dev.linklost.core.epistemic.ageMs
 import dev.linklost.core.epistemic.kind
+import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.formatMmSs
-import dev.linklost.designsystem.CommandButton
 import dev.linklost.designsystem.DecisionCardView
 import dev.linklost.designsystem.DensityMode
 import dev.linklost.designsystem.DroneRow
@@ -86,7 +87,7 @@ fun LinkLostConsole(
     val focus = remember { FocusRequester() }
 
     fun send(intent: UiIntent) {
-        val r = ui.reduce(intent)
+        val r = ui.reduce(intent, controller.state.value.commands) // latest commands, so a duplicate never reaches the sim
         ui = r.state
         r.actions.forEach(controller::dispatch)
     }
@@ -95,6 +96,9 @@ fun LinkLostConsole(
     LaunchedEffect(controller) {
         controller.state.collect { s -> if (ui.scenario?.finished == false) send(UiIntent.ScenarioTick(s.nowMs)) }
     }
+    // Velocity from successive reported positions (the console never sees the sim's own velocity).
+    var motion by remember { mutableStateOf(MotionTracker()) }
+    LaunchedEffect(controller) { controller.state.collect { s -> motion = motion.update(s) } }
     val failure by controller.failure.collectAsState()
 
     LinkLostTheme(theme = ui.theme, density = ui.density) {
@@ -103,6 +107,7 @@ fun LinkLostConsole(
             ui = ui,
             onIntent = ::send,
             simulationError = failure,
+            motion = motion.motion,
             modifier =
                 Modifier
                     .focusRequester(focus)
@@ -138,6 +143,7 @@ fun ConsoleScreen(
     onIntent: (UiIntent) -> Unit,
     modifier: Modifier = Modifier,
     simulationError: String? = null,
+    motion: Map<DroneId, Motion> = emptyMap(),
 ) {
     val palette = LinkLost.palette
     BoxWithConstraints(modifier.fillMaxSize().background(palette.bg).testTag("console-root")) {
@@ -173,6 +179,7 @@ fun ConsoleScreen(
                         Modifier.fillMaxWidth().weight(0.55f),
                         draft = ui.routeDraft,
                         onPlan = onIntent,
+                        motion = motion,
                     )
                     Column(
                         Modifier
@@ -187,34 +194,49 @@ fun ConsoleScreen(
                         SidePanelContent(snapshot, ui, onIntent)
                         Roster(snapshot, ui, onIntent)
                     }
+                    // Pinned below the scrolling panel: commands and their delivery status are always in view.
+                    CommandDock(snapshot, ui, onIntent)
                 }
             } else {
+                // Left: who (roster) and the selected drone. Centre: the map, the largest area. Right: what is going on and
+                // what needs a decision. At 1440x900 both the decision cards and the selected drone are in view without scrolling.
                 Row(Modifier.fillMaxSize()) {
                     Column(
                         Modifier
                             .width(LinkLost.layout.rosterPanel)
                             .fillMaxHeight()
+                            .background(palette.surface)
                             .verticalScroll(rememberScrollState())
-                            .padding(LinkLost.density.padding),
+                            .padding(LinkLost.density.padding)
+                            .testTag("left-panel"),
                         verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
-                    ) { Roster(snapshot, ui, onIntent) }
-                    MissionMapView(
-                        snapshot,
-                        ui.selected,
-                        { onIntent(UiIntent.Select(it)) },
-                        Modifier.weight(1f).fillMaxHeight(),
-                        draft = ui.routeDraft,
-                        onPlan = onIntent,
-                    )
+                    ) {
+                        Roster(snapshot, ui, onIntent)
+                        ui.selected?.let(snapshot::drone)?.let { SelectedDrone(snapshot, it, ui, onIntent) }
+                    }
+                    // The map with the command dock docked under it: commands and their delivery status never scroll away.
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        MissionMapView(
+                            snapshot,
+                            ui.selected,
+                            { onIntent(UiIntent.Select(it)) },
+                            Modifier.fillMaxWidth().weight(1f),
+                            draft = ui.routeDraft,
+                            onPlan = onIntent,
+                            motion = motion,
+                        )
+                        CommandDock(snapshot, ui, onIntent)
+                    }
                     Column(
                         Modifier
                             .width(LinkLost.layout.sidePanel)
                             .fillMaxHeight()
                             .background(palette.surface)
                             .verticalScroll(rememberScrollState())
-                            .padding(LinkLost.density.padding),
+                            .padding(LinkLost.density.padding)
+                            .testTag("side-panel"),
                         verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
-                    ) { SidePanelContent(snapshot, ui, onIntent) }
+                    ) { SidePanelContent(snapshot, ui, onIntent, includeSelected = false) }
                 }
             }
         }
@@ -234,21 +256,24 @@ private fun TopBar(
         Modifier
             .fillMaxWidth()
             .heightIn(min = LinkLost.layout.topBar)
-            .background(LinkLost.palette.surface)
+            .background(LinkLost.palette.header)
             .padding(horizontal = LinkLost.density.padding, vertical = LinkLost.spacing.xs)
             .testTag("top-bar"),
-        horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
+        // Status items need air between them (12 dp in both densities).
+        horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.md),
         verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
+        // One line: name, then the simulation notice as a label, so the strip stays one control high.
+        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             LlText("Link Lost", role = TextRole.BodyStrong)
-            LlText("SIMULATION", role = TextRole.Small, tone = Tone.Warn)
+            LlText("SIMULATION", role = TextRole.Label, tone = Tone.Warn)
         }
         LlText("T+${formatMmSs(s.nowMs)}", role = TextRole.Numeric, modifier = Modifier.testTag("mission-clock"))
+        // Calm when healthy: a plain icon and word. A problem gets the outlined badge (line style + colour + words).
         val link = s.link
         if (link.up) {
-            StatusBadge("Link up", StateStyle(Tone.Ok, Glyph.Link, "", LineStyle.Solid))
+            StatusBadge("Link up", StateStyle(Tone.Ok, Glyph.Link, "", LineStyle.Solid), outlined = false)
         } else {
             val down = formatMmSs(s.nowMs - (link.downSinceMs ?: s.nowMs))
             val back = link.restoresAtMs?.let { " · back in ${((it - s.nowMs + 999) / 1000)} s" } ?: ""
@@ -258,29 +283,32 @@ private fun TopBar(
             val since = formatMmSs(s.nowMs - (s.gnss.jammedSinceMs ?: s.nowMs))
             StatusBadge("GNSS jammed $since", StateStyle(Tone.Warn, Glyph.GnssOff, "", LineStyle.Dashed), Modifier.testTag("gnss-jammed"))
         } else {
-            StatusBadge("GNSS ok", StateStyle(Tone.Ok, Glyph.Gnss, "", LineStyle.Solid))
+            StatusBadge("GNSS ok", StateStyle(Tone.Ok, Glyph.Gnss, "", LineStyle.Solid), outlined = false)
         }
         if (s.latencyMs > ChaosDefaults.BASE_LATENCY_MS) {
             StatusBadge("Latency ${s.latencyMs} ms", StateStyle(Tone.Warn, Glyph.Clock, "", LineStyle.Dashed))
         }
-        Spacer(Modifier.width(LinkLost.spacing.lg))
+        // Settings sit apart on the right and stay quiet: they answer "how do I view this", not "what is wrong".
+        Spacer(Modifier.weight(1f))
         LlButton(
             if (ui.theme == ThemeMode.Day) "Day" else "Night",
             { onIntent(UiIntent.ToggleTheme) },
             glyph = if (ui.theme == ThemeMode.Day) Glyph.Sun else Glyph.Moon,
+            emphasis = Emphasis.Quiet,
             modifier = Modifier.testTag("toggle-theme"),
         )
         LlButton(
             if (ui.density == DensityMode.Glove) "Glove" else "Desktop",
             { onIntent(UiIntent.ToggleDensity) },
             glyph = Glyph.Glove,
+            emphasis = Emphasis.Quiet,
             modifier = Modifier.testTag("toggle-density"),
         )
         LlButton(
             if (ui.chaosOpen) "Chaos ▲" else "Chaos ▼",
             { onIntent(UiIntent.ToggleChaos) },
             glyph = Glyph.Bolt,
-            emphasis = if (ui.chaosOpen) Emphasis.Primary else Emphasis.Secondary,
+            emphasis = if (ui.chaosOpen) Emphasis.Secondary else Emphasis.Quiet,
             modifier = Modifier.testTag("toggle-chaos"),
         )
     }
@@ -330,23 +358,23 @@ private fun GuideBanner(
                 LlText(run.hint.orEmpty(), role = TextRole.BodyStrong, modifier = Modifier.testTag("scenario-hint"))
                 LlButton(
                     "Run again",
-                    { onIntent(UiIntent.RunScenario(s.nowMs)) },
+                    { onIntent(UiIntent.RunScenario(s.nowMs, run.scenario)) },
                     glyph = Glyph.Retry,
                     modifier = Modifier.testTag("restart-scenario"),
                 )
                 LlButton("Close", { onIntent(UiIntent.DismissBanner) }, glyph = Glyph.Close)
             }
             else -> {
-                val elapsed = (s.nowMs - run.startedAtMs).coerceAtMost(GuidedScenario.durationMs)
+                val elapsed = (s.nowMs - run.startedAtMs).coerceAtMost(run.scenario.durationMs)
                 LlText(
-                    "Scenario ${formatMmSs(elapsed)} / ${formatMmSs(GuidedScenario.durationMs)}",
+                    "Scenario ${formatMmSs(elapsed)} / ${formatMmSs(run.scenario.durationMs)}",
                     role = TextRole.Numeric,
                     tone = Tone.Accent,
                 )
                 LlText(run.hint.orEmpty(), role = TextRole.BodyStrong, modifier = Modifier.testTag("scenario-hint"))
                 LlButton(
                     "Restart",
-                    { onIntent(UiIntent.RunScenario(s.nowMs)) },
+                    { onIntent(UiIntent.RunScenario(s.nowMs, run.scenario)) },
                     glyph = Glyph.Retry,
                     modifier = Modifier.testTag("restart-scenario"),
                 )
@@ -378,6 +406,12 @@ private fun ChaosDrawer(
         LlButton("Run guided scenario", {
             onIntent(UiIntent.RunScenario(s.nowMs))
         }, glyph = Glyph.Play, modifier = Modifier.testTag("run-scenario-chaos"))
+        // The other scripted scenarios (fault injection as data): one minimal control each.
+        BuiltInScenarios.all.drop(1).forEach { script ->
+            LlButton("Run ${script.title.lowercase()}", {
+                onIntent(UiIntent.RunScenario(s.nowMs, ScenarioSteps(script)))
+            }, glyph = Glyph.Play, modifier = Modifier.testTag("run-scenario-${script.name}"))
+        }
         LlButton("Drop link 30 s", {
             onIntent(UiIntent.Chaos(ConsoleAction.DropLink))
         }, glyph = Glyph.LinkOff, modifier = Modifier.testTag("chaos-drop"))
@@ -430,8 +464,9 @@ private fun SectionHeader(
     title: String,
     hint: String? = null,
 ) {
+    // Section names are signposts, not content: one quiet weight, so the answers under them carry the hierarchy.
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm)) {
-        LlText(title, role = TextRole.Title, modifier = Modifier.semantics { heading() })
+        LlText(title, role = TextRole.Label, tone = Tone.Muted, modifier = Modifier.semantics { heading() })
         if (hint != null) LlText(hint, role = TextRole.Small, tone = Tone.Muted)
     }
 }
@@ -443,6 +478,8 @@ private fun SidePanelContent(
     s: ConsoleSnapshot,
     ui: ConsoleUiState,
     onIntent: (UiIntent) -> Unit,
+    /** False in the wide layout, where the selected drone has its own column. */
+    includeSelected: Boolean = true,
 ) {
     // Order = priority: what is going on, what needs a decision, then details of the selected drone.
     Situation(s)
@@ -451,10 +488,15 @@ private fun SidePanelContent(
         LlText("No decisions pending.", role = TextRole.Small, tone = Tone.Muted)
     }
     s.decisions.forEach { card ->
-        DecisionCardView(card, s.nowMs, { onIntent(UiIntent.Resolve(card, it)) })
+        DecisionCardView(
+            card,
+            s.nowMs,
+            { onIntent(UiIntent.Resolve(card, it)) },
+            body = card.reconnect?.let { r -> { ReconnectCardBody(r) } },
+        )
     }
     val drone = ui.selected?.let(s::drone)
-    if (drone != null) SelectedDrone(s, drone, ui, onIntent)
+    if (drone != null && includeSelected) SelectedDrone(s, drone, ui, onIntent)
 }
 
 /** "±111 m" for an estimate, the age for stale data. */
@@ -485,7 +527,8 @@ private fun group(
 private fun Situation(s: ConsoleSnapshot) {
     val byKind = s.drones.groupBy { it.position.kind }
     val current = byKind[EpistemicKind.Verified].orEmpty()
-    val doubtful = byKind[EpistemicKind.Stale].orEmpty() + byKind[EpistemicKind.Extrapolated].orEmpty()
+    val stale = byKind[EpistemicKind.Stale].orEmpty()
+    val estimated = byKind[EpistemicKind.Extrapolated].orEmpty()
     val lost = byKind[EpistemicKind.Lost].orEmpty()
     Column(
         Modifier.fillMaxWidth().testTag("situation"),
@@ -493,11 +536,20 @@ private fun Situation(s: ConsoleSnapshot) {
     ) {
         SectionHeader("Situation")
         // Only lines that carry information: an empty category is noise, except "Next", which always answers "what now".
-        if (current.isNotEmpty()) SituationLine(Glyph.Check, Tone.Ok, "Current", group(current, s.drones.size) { "" })
-        if (doubtful.isNotEmpty()) {
-            SituationLine(Glyph.Clock, Tone.Warn, "Stale / estimated", group(doubtful, s.drones.size) { d -> doubtSuffix(d, s.nowMs) })
+        // One short label per trust state, in a fixed column: the answers line up and never wrap around a long label.
+        if (current.isNotEmpty()) SituationLine(Glyph.Check, Tone.Verified, "Current", group(current, s.drones.size) { "" })
+        if (stale.isNotEmpty()) {
+            SituationLine(
+                Glyph.Clock,
+                Tone.Stale,
+                "Stale",
+                group(stale, s.drones.size) { d -> doubtSuffix(d, s.nowMs) },
+            )
         }
-        if (lost.isNotEmpty()) SituationLine(Glyph.Lost, Tone.Danger, "Lost", group(lost, s.drones.size) { "" })
+        if (estimated.isNotEmpty()) {
+            SituationLine(Glyph.Estimate, Tone.Estimated, "Estimated", group(estimated, s.drones.size) { d -> doubtSuffix(d, s.nowMs) })
+        }
+        if (lost.isNotEmpty()) SituationLine(Glyph.Lost, Tone.Lost, "Lost", group(lost, s.drones.size) { "" })
         SituationLine(Glyph.Send, Tone.Accent, "Next", s.decisions.firstOrNull()?.title ?: "No decisions pending")
     }
 }
@@ -515,7 +567,7 @@ private fun SituationLine(
         verticalAlignment = Alignment.Top,
     ) {
         GlyphIcon(glyph, tone)
-        LlText("$label:", role = TextRole.BodyStrong, tone = tone)
+        LlText("$label:", Modifier.width(LinkLost.layout.statusColumn), TextRole.Label, tone, maxLines = 1)
         // Takes the remaining width so long values wrap left-aligned under themselves.
         LlText(value, role = TextRole.Body, modifier = Modifier.weight(1f))
     }
@@ -537,41 +589,59 @@ private fun SelectedDrone(
             EpistemicBadge(d.position, s.nowMs)
         }
         VideoPanel(d.video, s.map, s.nowMs)
-        TelemetryValue("Position", d.position, s.nowMs, { "E ${it.x.roundToInt()} m · N ${it.y.roundToInt()} m" })
-        // The four link telemetry values share one packet: when they agree, say "Stale · Last seen" once, not four times.
-        val shared = listOf(d.headingDeg, d.altitudeM, d.batteryPct, d.mode).map { it.kind to it.lastSeenAtMs }.distinct().size == 1
-        val perValue = !shared
-        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.lg)) {
-            TelemetryValue("Heading", d.headingDeg, s.nowMs, { "${it.roundToInt()}°" }, Modifier.weight(1f), showStatusLine = perValue)
-            TelemetryValue("Altitude", d.altitudeM, s.nowMs, { "${it.roundToInt()} m" }, Modifier.weight(1f), showStatusLine = perValue)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.lg)) {
-            TelemetryValue("Battery", d.batteryPct, s.nowMs, { "${it.roundToInt()} %" }, Modifier.weight(1f), showStatusLine = perValue)
-            TelemetryValue("Mode", d.mode, s.nowMs, { it.label }, Modifier.weight(1f), showStatusLine = perValue)
-        }
-        if (shared && d.batteryPct.kind != EpistemicKind.Verified) {
-            val st = d.batteryPct.kind.style()
-            LlText("${st.label} · ${lastSeenText(d.batteryPct, s.nowMs)} (all four values)", role = TextRole.Small, tone = st.tone)
-        }
-        SectionHeader("Commands")
-        if (!s.link.up) {
-            LlText("No link: commands queue and expire after 20 s.", role = TextRole.Small, tone = Tone.Warn)
-        }
-        CommandKind.operatorActions.forEach { kind ->
-            val last = s.commands.lastOrNull { it.droneId == d.id && it.kind == kind }?.status
-            if (ui.density == DensityMode.Glove) {
-                SlideToCommit(kind.label.lowercase(), { onIntent(UiIntent.IssueNow(kind)) })
-                if (last != null) CommandStatusLine(kind, last)
-            } else {
-                CommandButton(kind.label, last, { onIntent(UiIntent.Stage(kind)) })
+        // Readout grid: uppercase labels above bold tabular values with muted units; one trust line per packet, full width.
+        Column(Modifier.fillMaxWidth().testTag("telemetry"), verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm)) {
+                TelemetryValue(
+                    "East",
+                    d.position,
+                    s.nowMs,
+                    { "${it.x.roundToInt()}" },
+                    Modifier.weight(1f),
+                    showStatusLine = false,
+                    unit = "m",
+                )
+                TelemetryValue(
+                    "North",
+                    d.position,
+                    s.nowMs,
+                    { "${it.y.roundToInt()}" },
+                    Modifier.weight(1f),
+                    showStatusLine = false,
+                    unit = "m",
+                )
+            }
+            TrustLine(d.position, s.nowMs)
+            // The four link telemetry values share one packet: when they agree, say "Stale · Last seen" once, not four times.
+            val shared = listOf(d.headingDeg, d.altitudeM, d.batteryPct, d.mode).map { it.kind to it.lastSeenAtMs }.distinct().size == 1
+            val perValue = !shared
+            Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm)) {
+                val cell = Modifier.weight(1f)
+                TelemetryValue("Heading", d.headingDeg, s.nowMs, { "${it.roundToInt()}" }, cell, showStatusLine = perValue, unit = "°")
+                TelemetryValue("Altitude", d.altitudeM, s.nowMs, { "${it.roundToInt()}" }, cell, showStatusLine = perValue, unit = "m")
+                TelemetryValue("Battery", d.batteryPct, s.nowMs, { "${it.roundToInt()}" }, cell, showStatusLine = perValue, unit = "%")
+            }
+            TelemetryValue("Mode", d.mode, s.nowMs, { it.label }, showStatusLine = perValue)
+            if (shared && d.batteryPct.kind != EpistemicKind.Verified) {
+                val st = d.batteryPct.kind.style()
+                LlText("${st.label} · ${lastSeenText(d.batteryPct, s.nowMs)} (all four values)", role = TextRole.Small, tone = st.tone)
             }
         }
-        val staged = ui.staged
-        if (staged != null && staged.droneId == d.id && ui.density == DensityMode.Desktop) {
-            StagedConfirm(staged.kind, d.callsign, onIntent)
-        }
+        // Commands are in the CommandDock, which never scrolls out of view.
         MissionPlan(s, d, ui, onIntent)
     }
+}
+
+/** "Extrapolated ±105 m · Last seen 00:35" for a value that is not verified; nothing while it is. */
+@Composable
+private fun TrustLine(
+    value: Epistemic<*>,
+    nowMs: Long,
+) {
+    if (value is Epistemic.Verified) return
+    val st = value.kind.style()
+    val extra = (value as? Epistemic.Extrapolated)?.let { " ±${it.uncertaintyM.roundToInt()} m" } ?: ""
+    LlText("${st.label}$extra · ${lastSeenText(value, nowMs)}", role = TextRole.Small, tone = st.tone)
 }
 
 /** Plan, review, send: edits stay local until sent; the upload then follows the normal command states. */
@@ -663,29 +733,5 @@ private fun CommandStatusLine(
     ) {
         GlyphIcon(st.glyph, st.tone)
         LlText("${kind.label}: ${st.label}", role = TextRole.Small, tone = st.tone)
-    }
-}
-
-@Composable
-private fun StagedConfirm(
-    kind: CommandKind,
-    callsign: String,
-    onIntent: (UiIntent) -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .styledOutline(LinkLost.palette.accent, LinkLost.strokes.regular, LinkLost.radii.md, LineStyle.Dashed)
-            .padding(LinkLost.density.padding)
-            .testTag("staged-confirm"),
-        verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
-    ) {
-        LlText("Confirm: ${kind.label} → $callsign", role = TextRole.BodyStrong)
-        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
-            LlButton("Confirm (Shift+Enter)", {
-                onIntent(UiIntent.ConfirmStaged)
-            }, emphasis = Emphasis.Primary, modifier = Modifier.testTag("confirm-staged"))
-            LlButton("Cancel (Esc)", { onIntent(UiIntent.Cancel) })
-        }
     }
 }
