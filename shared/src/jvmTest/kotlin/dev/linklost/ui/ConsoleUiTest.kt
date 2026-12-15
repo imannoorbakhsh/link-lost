@@ -193,7 +193,7 @@ class ConsoleUiTest {
                 val ui = ConsoleUiState(density = DensityMode.Glove, chaosOpen = true)
                 LinkLostTheme(density = DensityMode.Glove) {
                     if (narrowMode) {
-                        Box(Modifier.width(LinkLost.layout.sidePanel * 2)) { ConsoleScreen(wide, ui, {}) }
+                        Box(Modifier.width(LinkLost.layout.railAct * 2)) { ConsoleScreen(wide, ui, {}) }
                     } else {
                         ConsoleScreen(wide, ui, {})
                     }

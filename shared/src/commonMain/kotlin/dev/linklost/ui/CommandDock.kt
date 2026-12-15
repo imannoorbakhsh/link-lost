@@ -90,7 +90,7 @@ fun CommandDock(
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // Three side by side when there is room; stacked in a narrow window so every status stays one line wide.
-            val sideBySide = maxWidth >= LinkLost.layout.sidePanel * 2
+            val sideBySide = maxWidth >= LinkLost.layout.railAct * 2
             if (sideBySide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
                     CommandKind.operatorActions.forEach { kind -> CommandControl(s, d, kind, ui, onIntent, Modifier.weight(1f)) }

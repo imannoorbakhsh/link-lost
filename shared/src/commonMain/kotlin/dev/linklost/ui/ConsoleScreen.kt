@@ -203,7 +203,7 @@ fun ConsoleScreen(
                 Row(Modifier.fillMaxSize()) {
                     Column(
                         Modifier
-                            .width(LinkLost.layout.rosterPanel)
+                            .width(LinkLost.layout.railKnow)
                             .fillMaxHeight()
                             .background(palette.surface)
                             .verticalScroll(rememberScrollState())
@@ -229,7 +229,7 @@ fun ConsoleScreen(
                     }
                     Column(
                         Modifier
-                            .width(LinkLost.layout.sidePanel)
+                            .width(LinkLost.layout.railAct)
                             .fillMaxHeight()
                             .background(palette.surface)
                             .verticalScroll(rememberScrollState())
@@ -277,7 +277,11 @@ private fun TopBar(
         } else {
             val down = formatMmSs(s.nowMs - (link.downSinceMs ?: s.nowMs))
             val back = link.restoresAtMs?.let { " · back in ${((it - s.nowMs + 999) / 1000)} s" } ?: ""
-            StatusBadge("Link down $down$back", StateStyle(Tone.Danger, Glyph.LinkOff, "", LineStyle.Sparse), Modifier.testTag("link-down"))
+            StatusBadge(
+                "Link down $down$back",
+                StateStyle(Tone.Danger, Glyph.LinkOff, "", LineStyle.LongDash),
+                Modifier.testTag("link-down"),
+            )
         }
         if (s.gnss.jammed) {
             val since = formatMmSs(s.nowMs - (s.gnss.jammedSinceMs ?: s.nowMs))

@@ -1,6 +1,7 @@
 package dev.linklost.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import kotlin.math.max
 import kotlin.math.min
@@ -42,6 +43,7 @@ class ContrastTest {
     ) = fg.flatMap { (n, c) ->
         // Every surface layer text or state graphics can sit on.
         listOf(
+            Triple("$n on map", c, p.map),
             Triple("$n on bg", c, p.bg),
             Triple("$n on header", c, p.header),
             Triple("$n on surface", c, p.surface),
@@ -51,12 +53,12 @@ class ContrastTest {
     }
 
     @Test
-    fun surfacesAreThreeDistinctLuminanceSteps() =
+    fun surfacesAreDistinctLuminanceSteps() =
         // In both themes the map is the darkest step and elevated cards the lightest, so a card always reads as "on top".
         ThemeMode.entries.forEach { mode ->
             val p = Tokens.palette(mode)
-            val steps = listOf(p.bg, p.surface, p.elevated).map { it.luminance() }
-            assertTrue(steps == steps.sorted() && steps.distinct().size == 3, "$mode: surfaces must be three rising steps, got $steps")
+            val steps = listOf(p.map, p.bg, p.surface, p.elevated).map { it.luminance() }
+            assertTrue(steps == steps.sorted() && steps.distinct().size == 4, "$mode: surfaces must be four rising steps, got $steps")
         }
 
     private fun Palette.allForegrounds() =
@@ -78,6 +80,30 @@ class ContrastTest {
         check(4.5) { p ->
             onBackgrounds(p, *p.allForegrounds()) + Triple("onAccent on accent", p.color(Tone.OnAccent), p.accent)
         }
+
+    /** A focal header is a tint laid over the rail. */
+    private fun Palette.headers() =
+        listOf(
+            Triple("verified", verifiedTint.compositeOver(surface), verified),
+            Triple("estimated", estimatedTint.compositeOver(surface), estimated),
+            Triple("lost", lostTint.compositeOver(surface), lost),
+        )
+
+    @Test
+    fun textOnTintedHeadersMeetsFourPointFive() =
+        check(4.5) { p ->
+            p.headers().flatMap { (n, fill, _) ->
+                listOf(Triple("text on $n tint", p.text, fill), Triple("muted on $n tint", p.muted, fill))
+            }
+        }
+
+    @Test
+    fun focalFiguresOnTheirOwnTintMeetThree() {
+        // Day red on its tint is 4.3:1. That is only allowed because the tint carries the trust colour at focal size, and
+        // WCAG counts 24 px as large text (3:1). Anything smaller on a tint uses text or muted.
+        assertTrue(Tokens.typeScale.focal.size.value >= 24f)
+        check(3.0) { p -> p.headers().map { (n, fill, own) -> Triple("$n on its own tint", own, fill) } }
+    }
 
     @Test
     fun nonTextPairsMeetThree() =
@@ -112,12 +138,12 @@ class ContrastTest {
         // Map hierarchy: grid < lines < any state colour. Decoration (exempt from contrast minimums) must never out-shout a drone.
         ThemeMode.entries.forEach { mode ->
             val p = Tokens.palette(mode)
-            val grid = ratio(p.grid, p.bg)
-            val line = ratio(p.line, p.bg)
+            val grid = ratio(p.grid, p.map)
+            val line = ratio(p.line, p.map)
             assertTrue(grid < line, "$mode: grid ($grid) must be quieter than line ($line)")
-            assertTrue(ratio(p.contour, p.bg) < 1.5, "$mode: contours must stay faint")
+            assertTrue(ratio(p.contour, p.map) < 1.5, "$mode: contours must stay faint")
             for (c in listOf(p.verified, p.stale, p.estimated, p.lost, p.accent)) {
-                assertTrue(ratio(c, p.bg) > line * 2, "$mode: a state colour must clearly out-contrast decoration")
+                assertTrue(ratio(c, p.map) > line * 2, "$mode: a state colour must clearly out-contrast decoration")
             }
         }
 }

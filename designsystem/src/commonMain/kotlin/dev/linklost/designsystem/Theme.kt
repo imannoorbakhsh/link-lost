@@ -24,7 +24,7 @@ import org.jetbrains.compose.resources.Font
 @Immutable
 data class Palette(
     /**
-     * Step 0 of three luminance steps (map < panels < elevated, in both themes): the map canvas and the page behind panels.
+     * Step 0 of three luminance steps (page < panels < elevated, in both themes): the page behind panels.
      */
     val bg: Color,
     /** The top status strip (same step as panels). */
@@ -52,6 +52,14 @@ data class Palette(
     val grid: Color,
     /** Decorative terrain contours. Exempt from contrast rules. */
     val contour: Color,
+    /** The map canvas: darker than [bg], so the map reads as the deepest layer between the rails. */
+    val map: Color,
+    /** Text and icons on an [accent] fill. */
+    val onAccent: Color,
+    // Tints (trust colour with alpha): the flat fill of a focal header or an error ring. Always paired with an outline and words.
+    val verifiedTint: Color,
+    val estimatedTint: Color,
+    val lostTint: Color,
 )
 
 @Immutable
@@ -80,8 +88,10 @@ data class Radii(
 @Immutable
 data class LayoutTokens(
     val narrowBreakpoint: Dp,
-    val sidePanel: Dp,
-    val rosterPanel: Dp,
+    /** Left rail, "know": fleet and video. */
+    val railKnow: Dp,
+    /** Right rail, "act": decisions, review and commands. */
+    val railAct: Dp,
     val topBar: Dp,
     /** Telemetry label column, so values line up under each other. */
     val labelColumn: Dp,
@@ -104,6 +114,8 @@ data class TypeScale(
     /** Values under a label: semi-bold with tabular figures, so digits line up and do not jitter. */
     val value: TypeSize,
     val title: TypeSize,
+    /** The one headline of the right rail. Nothing else on the screen is this large. */
+    val focal: TypeSize,
 )
 
 @Immutable
@@ -132,8 +144,7 @@ fun Palette.color(tone: Tone): Color =
         Tone.Ok -> ok
         Tone.Warn -> warn
         Tone.Danger -> danger
-        // Measured: bg on accent is 6.4:1 (day) and 9.0:1 (night); text on accent fails at night.
-        Tone.OnAccent -> bg
+        Tone.OnAccent -> onAccent
         Tone.Verified -> verified
         Tone.Stale -> stale
         Tone.Estimated -> estimated

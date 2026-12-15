@@ -42,8 +42,13 @@ abstract class GenerateTokensTask : DefaultTask() {
 
         fun color(hex: Any?): String {
             val s = hex as? String ?: throw GradleException("tokens.json: colour must be a string, got $hex")
-            if (!Regex("#[0-9A-Fa-f]{6}").matches(s)) throw GradleException("tokens.json: bad colour \"$s\" (use #RRGGBB)")
-            return "Color(0xFF${s.substring(1).uppercase()})"
+            if (!Regex("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?").matches(s)) {
+                throw GradleException("tokens.json: bad colour \"$s\" (use #RRGGBB or #RRGGBBAA)")
+            }
+            // Compose wants alpha first; the file keeps the CSS and Figma order, alpha last.
+            val hexDigits = s.substring(1).uppercase()
+            val alpha = hexDigits.drop(6).ifEmpty { "FF" }
+            return "Color(0x$alpha${hexDigits.take(6)})"
         }
 
         fun number(v: Any?): String = (v as? Number)?.toString() ?: throw GradleException("tokens.json: expected a number, got $v")

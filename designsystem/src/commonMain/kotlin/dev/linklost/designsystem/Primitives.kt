@@ -55,15 +55,20 @@ fun LlText(
 }
 
 /** Line styles carry trust level on their own, so state never depends on colour alone. */
-enum class LineStyle { Solid, Dashed, Dotted, Sparse }
+enum class LineStyle(
+    /** Dash and gap in dp; empty for an unbroken line. */
+    val dash: List<Float>,
+) {
+    Solid(emptyList()),
+    Dashed(listOf(4f, 3f)),
+    Dotted(listOf(1.5f, 3f)),
+
+    /** Long dashes: heavy enough to read as an alarm outline, but still different from [Solid] without colour. */
+    LongDash(listOf(10f, 3f)),
+}
 
 fun LineStyle.pathEffect(unitPx: Float): PathEffect? =
-    when (this) {
-        LineStyle.Solid -> null
-        LineStyle.Dashed -> PathEffect.dashPathEffect(floatArrayOf(6f * unitPx, 4f * unitPx))
-        LineStyle.Dotted -> PathEffect.dashPathEffect(floatArrayOf(1.5f * unitPx, 3f * unitPx))
-        LineStyle.Sparse -> PathEffect.dashPathEffect(floatArrayOf(2f * unitPx, 7f * unitPx))
-    }
+    dash.takeIf { it.isNotEmpty() }?.let { d -> PathEffect.dashPathEffect(FloatArray(d.size) { d[it] * unitPx }) }
 
 /** Rounded outline drawn with a [LineStyle]. */
 fun Modifier.styledOutline(

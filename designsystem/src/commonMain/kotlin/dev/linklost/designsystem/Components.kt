@@ -65,7 +65,7 @@ fun EpistemicKind.style(): StateStyle =
         EpistemicKind.Verified -> StateStyle(Tone.Verified, Glyph.Check, "Verified", LineStyle.Solid)
         EpistemicKind.Stale -> StateStyle(Tone.Stale, Glyph.Clock, "Stale", LineStyle.Dashed)
         EpistemicKind.Extrapolated -> StateStyle(Tone.Estimated, Glyph.Estimate, "Extrapolated", LineStyle.Dotted)
-        EpistemicKind.Lost -> StateStyle(Tone.Lost, Glyph.Lost, "Lost", LineStyle.Sparse)
+        EpistemicKind.Lost -> StateStyle(Tone.Lost, Glyph.Lost, "Lost", LineStyle.LongDash)
     }
 
 /** Never claims success before the drone acknowledged. */
@@ -74,10 +74,10 @@ fun CommandStatus.style(): StateStyle =
         CommandStatus.Queued -> StateStyle(Tone.Warn, Glyph.Clock, "Queued · waiting for link", LineStyle.Dashed)
         CommandStatus.Sent -> StateStyle(Tone.Accent, Glyph.Send, "Sent · awaiting acknowledgement", LineStyle.Dotted)
         CommandStatus.Acknowledged -> StateStyle(Tone.Ok, Glyph.Check, "Acknowledged by drone", LineStyle.Solid)
-        CommandStatus.TimedOut -> StateStyle(Tone.Danger, Glyph.Warning, "Timed out · outcome unknown", LineStyle.Sparse)
-        CommandStatus.Failed -> StateStyle(Tone.Danger, Glyph.Lost, "Failed", LineStyle.Sparse)
+        CommandStatus.TimedOut -> StateStyle(Tone.Danger, Glyph.Warning, "Timed out · outcome unknown", LineStyle.LongDash)
+        CommandStatus.Failed -> StateStyle(Tone.Danger, Glyph.Lost, "Failed", LineStyle.LongDash)
         // Withdrawn by the operator: nothing happened, so it is quiet, but still said in words and a line style.
-        CommandStatus.Cancelled -> StateStyle(Tone.Muted, Glyph.Close, "Cancelled by operator", LineStyle.Sparse)
+        CommandStatus.Cancelled -> StateStyle(Tone.Muted, Glyph.Close, "Cancelled by operator", LineStyle.LongDash)
     }
 
 fun Severity.style(): StateStyle =
