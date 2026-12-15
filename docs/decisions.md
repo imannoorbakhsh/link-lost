@@ -88,3 +88,11 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   of other labels and of drone markers. If every spot collides it falls back to the least overlap. The selected drone is placed first.
 - Favicon: the browser's automatic `/favicon.ico` request returned 404. An empty `data:` icon in `index.html` stopped it;
   a re-run in Edge showed no console errors.
+
+### Guided scenario
+
+- A pure 50 s timeline (`GuidedScenario`) fires chaos actions at sim-time offsets: reset at 0 s, link drop at 3 s, GNSS jam at 10 s, wrap-up at 50 s.
+  Each step replaces one hint line of 70 characters or fewer (a test enforces this). It runs on sim time, so it can't race the sim.
+- First visit: a non-modal banner under the top bar names the thing ("A simulated drone console") and offers one primary action
+  ("Run 50-second scenario") plus "Explore on my own". A UI test checks that both are on the first frame, with no ticks and no input.
+- Skip clears every chaos effect. Restart (or "Run again") starts the timeline over with a reset. After dismissal, "Run scenario" stays in the top bar.

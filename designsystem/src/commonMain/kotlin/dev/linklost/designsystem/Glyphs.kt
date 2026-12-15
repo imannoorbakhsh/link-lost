@@ -19,7 +19,26 @@ import androidx.compose.ui.unit.Dp
  * The single icon style: 24-unit grid, 2-unit round-capped strokes, no fills.
  * Decorative by default; the text next to an icon carries the meaning for screen readers.
  */
-enum class Glyph { Check, Clock, Estimate, Lost, Link, LinkOff, Gnss, GnssOff, Warning, Info, Sun, Moon, Glove, Bolt, Close, Retry, Send }
+enum class Glyph {
+    Check,
+    Clock,
+    Estimate,
+    Lost,
+    Link,
+    LinkOff,
+    Gnss,
+    GnssOff,
+    Warning,
+    Info,
+    Sun,
+    Moon,
+    Glove,
+    Bolt,
+    Close,
+    Retry,
+    Send,
+    Play,
+}
 
 @Composable
 fun GlyphIcon(
@@ -141,6 +160,7 @@ fun DrawScope.drawGlyph(
             drawArc(color, -60f, 300f, false, p(4f, 4f), Size(16f * u, 16f * u), style = stroke)
             poly(16f to 3f, 17f to 6.5f, 13.5f to 7.5f)
         }
+        Glyph.Play -> poly(8f to 5f, 19f to 12f, 8f to 19f, 8f to 5f)
         Glyph.Send -> {
             line(4f, 12f, 19f, 12f)
             poly(13f to 6f, 19f to 12f, 13f to 18f)

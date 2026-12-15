@@ -74,16 +74,24 @@ import kotlin.math.roundToInt
 
 /** Stateful entry: owns the 10 Hz controller and UI state, and handles the keyboard. */
 @Composable
-fun LinkLostConsole(controller: ConsoleController = remember { ConsoleController() }) {
+fun LinkLostConsole(
+    controller: ConsoleController = remember { ConsoleController() },
+    initialUi: ConsoleUiState = ConsoleUiState(),
+) {
     LaunchedEffect(controller) { controller.run() }
     val snapshot by controller.state.collectAsState()
-    var ui by remember { mutableStateOf(ConsoleUiState()) }
+    var ui by remember { mutableStateOf(initialUi) }
     val focus = remember { FocusRequester() }
 
     fun send(intent: UiIntent) {
         val r = ui.reduce(intent)
         ui = r.state
         r.actions.forEach(controller::dispatch)
+    }
+
+    // Drives the guided scenario from sim time, so it pauses and replays exactly with the sim.
+    LaunchedEffect(snapshot.nowMs) {
+        if (ui.scenario?.finished == false) send(UiIntent.ScenarioTick(snapshot.nowMs))
     }
 
     LinkLostTheme(theme = ui.theme, density = ui.density) {
@@ -130,6 +138,7 @@ fun ConsoleScreen(
         val narrow = maxWidth < LinkLost.layout.narrowBreakpoint
         Column(Modifier.fillMaxSize()) {
             TopBar(snapshot, ui, onIntent)
+            GuideBanner(snapshot, ui, onIntent)
             if (ui.chaosOpen) ChaosDrawer(snapshot, onIntent)
             if (narrow) {
                 Column(Modifier.fillMaxSize()) {
@@ -216,6 +225,14 @@ private fun TopBar(
             StatusBadge("Latency ${s.latencyMs} ms", StateStyle(Tone.Warn, Glyph.Clock, "", LineStyle.Dashed))
         }
         Spacer(Modifier.width(LinkLost.spacing.lg))
+        if (ui.scenario == null) {
+            LlButton(
+                "Run scenario",
+                { onIntent(UiIntent.RunScenario(s.nowMs)) },
+                glyph = Glyph.Play,
+                modifier = Modifier.testTag("run-scenario-top"),
+            )
+        }
         LlButton(
             if (ui.theme == ThemeMode.Day) "Day" else "Night",
             { onIntent(UiIntent.ToggleTheme) },
@@ -235,6 +252,76 @@ private fun TopBar(
             emphasis = if (ui.chaosOpen) Emphasis.Primary else Emphasis.Secondary,
             modifier = Modifier.testTag("toggle-chaos"),
         )
+    }
+}
+
+/**
+ * One line that tells a first-time visitor what this is and what to try. Not modal: it sits
+ * under the top bar. Intro before the scenario, the current hint during it, a wrap-up after.
+ */
+@Composable
+private fun GuideBanner(
+    s: ConsoleSnapshot,
+    ui: ConsoleUiState,
+    onIntent: (UiIntent) -> Unit,
+) {
+    val run = ui.scenario
+    if (run == null && ui.introDismissed) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(LinkLost.palette.surface)
+            .styledOutline(LinkLost.palette.accent, LinkLost.strokes.regular, LinkLost.radii.sm, LineStyle.Solid)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = LinkLost.density.padding, vertical = LinkLost.spacing.sm)
+            .testTag("guide-banner"),
+        horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(Glyph.Info, Tone.Accent)
+        when {
+            run == null -> {
+                LlText(
+                    "A simulated drone console. See what happens when the link drops:",
+                    role = TextRole.BodyStrong,
+                    modifier = Modifier.testTag("intro-text"),
+                )
+                LlButton(
+                    "Run 50-second scenario",
+                    { onIntent(UiIntent.RunScenario(s.nowMs)) },
+                    emphasis = Emphasis.Primary,
+                    glyph = Glyph.Play,
+                    modifier = Modifier.testTag("run-scenario"),
+                )
+                LlButton("Explore on my own", { onIntent(UiIntent.DismissBanner) }, modifier = Modifier.testTag("dismiss-intro"))
+            }
+            run.finished -> {
+                LlText(run.hint.orEmpty(), role = TextRole.BodyStrong, modifier = Modifier.testTag("scenario-hint"))
+                LlButton(
+                    "Run again",
+                    { onIntent(UiIntent.RunScenario(s.nowMs)) },
+                    glyph = Glyph.Retry,
+                    modifier = Modifier.testTag("restart-scenario"),
+                )
+                LlButton("Close", { onIntent(UiIntent.DismissBanner) }, glyph = Glyph.Close)
+            }
+            else -> {
+                val elapsed = (s.nowMs - run.startedAtMs).coerceAtMost(GuidedScenario.durationMs)
+                LlText(
+                    "Scenario ${formatMmSs(elapsed)} / ${formatMmSs(GuidedScenario.durationMs)}",
+                    role = TextRole.Numeric,
+                    tone = Tone.Accent,
+                )
+                LlText(run.hint.orEmpty(), role = TextRole.BodyStrong, modifier = Modifier.testTag("scenario-hint"))
+                LlButton(
+                    "Restart",
+                    { onIntent(UiIntent.RunScenario(s.nowMs)) },
+                    glyph = Glyph.Retry,
+                    modifier = Modifier.testTag("restart-scenario"),
+                )
+                LlButton("Skip", { onIntent(UiIntent.SkipScenario) }, glyph = Glyph.Close, modifier = Modifier.testTag("skip-scenario"))
+            }
+        }
     }
 }
 

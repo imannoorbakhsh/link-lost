@@ -16,6 +16,10 @@ data class ConsoleUiState(
     val theme: ThemeMode = ThemeMode.Night,
     val density: DensityMode = DensityMode.Desktop,
     val chaosOpen: Boolean = false,
+    /** First-visit banner explaining the console; hidden once dismissed or a scenario starts. */
+    val introDismissed: Boolean = false,
+    /** Active (or just finished) guided scenario; null when none is shown. */
+    val scenario: ScenarioRun? = null,
 )
 
 data class StagedCommand(
@@ -24,6 +28,22 @@ data class StagedCommand(
 )
 
 sealed interface UiIntent {
+    /** Starts (or restarts) the guided scenario at sim time [nowMs]. */
+    data class RunScenario(
+        val nowMs: Long,
+    ) : UiIntent
+
+    /** Sim time moved; fires any scenario steps now due. */
+    data class ScenarioTick(
+        val nowMs: Long,
+    ) : UiIntent
+
+    /** Stops the scenario and clears every chaos effect it caused. */
+    data object SkipScenario : UiIntent
+
+    /** Hides the intro banner, or a finished scenario's banner. */
+    data object DismissBanner : UiIntent
+
     data class Select(
         val id: DroneId,
     ) : UiIntent
@@ -107,4 +127,16 @@ fun ConsoleUiState.reduce(intent: UiIntent): Reduction =
             Reduction(copy(density = if (density == DensityMode.Glove) DensityMode.Desktop else DensityMode.Glove, staged = null))
         UiIntent.ToggleChaos -> Reduction(copy(chaosOpen = !chaosOpen))
         is UiIntent.Chaos -> Reduction(this, listOf(intent.action))
+        is UiIntent.RunScenario -> {
+            val (run, actions) = ScenarioRun(intent.nowMs).advance(intent.nowMs)
+            Reduction(copy(scenario = run, introDismissed = true, staged = null), actions)
+        }
+        is UiIntent.ScenarioTick -> {
+            val run = scenario?.takeUnless { it.finished } ?: return Reduction(this)
+            val (next, actions) = run.advance(intent.nowMs)
+            if (next == run) Reduction(this) else Reduction(copy(scenario = next), actions)
+        }
+        UiIntent.SkipScenario ->
+            if (scenario == null) Reduction(this) else Reduction(copy(scenario = null), listOf(ConsoleAction.ResetChaos))
+        UiIntent.DismissBanner -> Reduction(copy(introDismissed = true, scenario = scenario?.takeUnless { it.finished }))
     }

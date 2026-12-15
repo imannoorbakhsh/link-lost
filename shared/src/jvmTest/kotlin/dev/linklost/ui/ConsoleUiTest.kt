@@ -2,10 +2,8 @@ package dev.linklost.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -59,22 +57,12 @@ class ConsoleUiTest {
         return sim.advanceBy(lostForMs)
     }
 
-    /** Console wired to a controller that only moves when the test calls step(). */
+    /** The real stateful host, on a controller that only moves when the test calls step(). */
     private fun ComposeUiTest.liveConsole(
         controller: ConsoleController,
-        density: DensityMode = DensityMode.Desktop,
+        ui: ConsoleUiState = ConsoleUiState(introDismissed = true),
     ) {
-        setContent {
-            val snap by controller.state.collectAsState()
-            var ui by remember { mutableStateOf(ConsoleUiState(density = density)) }
-            LinkLostTheme(density = ui.density) {
-                ConsoleScreen(snap, ui, { intent ->
-                    val r = ui.reduce(intent)
-                    ui = r.state
-                    r.actions.forEach(controller::dispatch)
-                })
-            }
-        }
+        setContent { LinkLostConsole(controller, ui) }
     }
 
     private fun ComposeUiTest.steps(
