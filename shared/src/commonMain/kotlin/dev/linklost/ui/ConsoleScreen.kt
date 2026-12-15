@@ -68,6 +68,7 @@ import dev.linklost.designsystem.TelemetryValue
 import dev.linklost.designsystem.TextRole
 import dev.linklost.designsystem.ThemeMode
 import dev.linklost.designsystem.Tone
+import dev.linklost.designsystem.lastSeenText
 import dev.linklost.designsystem.style
 import dev.linklost.designsystem.styledOutline
 import kotlin.math.roundToInt
@@ -261,14 +262,6 @@ private fun TopBar(
             StatusBadge("Latency ${s.latencyMs} ms", StateStyle(Tone.Warn, Glyph.Clock, "", LineStyle.Dashed))
         }
         Spacer(Modifier.width(LinkLost.spacing.lg))
-        if (ui.scenario == null) {
-            LlButton(
-                "Run scenario",
-                { onIntent(UiIntent.RunScenario(s.nowMs)) },
-                glyph = Glyph.Play,
-                modifier = Modifier.testTag("run-scenario-top"),
-            )
-        }
         LlButton(
             if (ui.theme == ThemeMode.Day) "Day" else "Night",
             { onIntent(UiIntent.ToggleTheme) },
@@ -379,6 +372,10 @@ private fun ChaosDrawer(
     ) {
         GlyphIcon(Glyph.Bolt, Tone.Warn)
         LlText("Inject faults (simulation only)", role = TextRole.BodyStrong, tone = Tone.Warn)
+        // The guided scenario is a demo tool, so it lives with the other fault tools, not in the operator's top bar.
+        LlButton("Run guided scenario", {
+            onIntent(UiIntent.RunScenario(s.nowMs))
+        }, glyph = Glyph.Play, modifier = Modifier.testTag("run-scenario-chaos"))
         LlButton("Drop link 30 s", {
             onIntent(UiIntent.Chaos(ConsoleAction.DropLink))
         }, glyph = Glyph.LinkOff, modifier = Modifier.testTag("chaos-drop"))
@@ -414,7 +411,7 @@ private fun Roster(
     onIntent: (UiIntent) -> Unit,
 ) {
     val desktop = ui.density == DensityMode.Desktop
-    SectionHeader("Drones", if (desktop) "Keys 1–4" else null)
+    SectionHeader("Drones", if (desktop) "Keys 1–4 · Space holds" else null)
     s.drones.forEach { d ->
         DroneRow(
             drone = d,
@@ -458,6 +455,29 @@ private fun SidePanelContent(
     if (drone != null) SelectedDrone(s, drone, ui, onIntent)
 }
 
+/** "±111 m" for an estimate, the age for stale data. */
+private fun doubtSuffix(
+    d: DroneView,
+    nowMs: Long,
+): String {
+    val p = d.position
+    return if (p is Epistemic.Extrapolated) "±${p.uncertaintyM.roundToInt()} m" else p.ageMs(nowMs)?.let(::formatMmSs).orEmpty()
+}
+
+/** "all 4 drones ±111 m" when every drone shares the same suffix; otherwise "Kestrel ±36 m, Heron 00:12". */
+private fun group(
+    drones: List<DroneView>,
+    total: Int,
+    suffix: (DroneView) -> String,
+): String {
+    val suffixes = drones.map(suffix).distinct()
+    return if (drones.size == total && total > 1 && suffixes.size == 1) {
+        "all $total drones ${suffixes.single()}".trim()
+    } else {
+        drones.joinToString { "${it.callsign} ${suffix(it)}".trim() }
+    }
+}
+
 /** Answers the three questions: what is current, what is stale, what do I do next. */
 @Composable
 private fun Situation(s: ConsoleSnapshot) {
@@ -470,25 +490,12 @@ private fun Situation(s: ConsoleSnapshot) {
         verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
     ) {
         SectionHeader("Situation")
-        SituationLine(Glyph.Check, Tone.Ok, "Current", current.joinToString { it.callsign }.ifEmpty { "none" })
-        SituationLine(
-            Glyph.Clock,
-            Tone.Warn,
-            "Stale / estimated",
-            doubtful
-                .joinToString { d ->
-                    val p = d.position
-                    if (p is Epistemic.Extrapolated) {
-                        "${d.callsign} ±${p.uncertaintyM.roundToInt()} m"
-                    } else {
-                        "${d.callsign} ${p
-                            .ageMs(
-                                s.nowMs,
-                            )?.let(::formatMmSs) ?: ""}".trim()
-                    }
-                }.ifEmpty { "none" },
-        )
-        SituationLine(Glyph.Lost, Tone.Danger, "Lost", lost.joinToString { it.callsign }.ifEmpty { "none" })
+        // Only lines that carry information: an empty category is noise, except "Next", which always answers "what now".
+        if (current.isNotEmpty()) SituationLine(Glyph.Check, Tone.Ok, "Current", group(current, s.drones.size) { "" })
+        if (doubtful.isNotEmpty()) {
+            SituationLine(Glyph.Clock, Tone.Warn, "Stale / estimated", group(doubtful, s.drones.size) { d -> doubtSuffix(d, s.nowMs) })
+        }
+        if (lost.isNotEmpty()) SituationLine(Glyph.Lost, Tone.Danger, "Lost", group(lost, s.drones.size) { "" })
         SituationLine(Glyph.Send, Tone.Accent, "Next", s.decisions.firstOrNull()?.title ?: "No decisions pending")
     }
 }
@@ -529,18 +536,22 @@ private fun SelectedDrone(
         }
         VideoPanel(d.video, s.map, s.nowMs)
         TelemetryValue("Position", d.position, s.nowMs, { "E ${it.x.roundToInt()} m · N ${it.y.roundToInt()} m" })
+        // The four link telemetry values share one packet: when they agree, say "Stale · Last seen" once, not four times.
+        val shared = listOf(d.headingDeg, d.altitudeM, d.batteryPct, d.mode).map { it.kind to it.lastSeenAtMs }.distinct().size == 1
+        val perValue = !shared
         Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.lg)) {
-            TelemetryValue("Heading", d.headingDeg, s.nowMs, { "${it.roundToInt()}°" }, Modifier.weight(1f))
-            TelemetryValue("Altitude", d.altitudeM, s.nowMs, { "${it.roundToInt()} m" }, Modifier.weight(1f))
+            TelemetryValue("Heading", d.headingDeg, s.nowMs, { "${it.roundToInt()}°" }, Modifier.weight(1f), showStatusLine = perValue)
+            TelemetryValue("Altitude", d.altitudeM, s.nowMs, { "${it.roundToInt()} m" }, Modifier.weight(1f), showStatusLine = perValue)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.lg)) {
-            TelemetryValue("Battery", d.batteryPct, s.nowMs, { "${it.roundToInt()} %" }, Modifier.weight(1f))
-            TelemetryValue("Mode", d.mode, s.nowMs, { it.label }, Modifier.weight(1f))
+            TelemetryValue("Battery", d.batteryPct, s.nowMs, { "${it.roundToInt()} %" }, Modifier.weight(1f), showStatusLine = perValue)
+            TelemetryValue("Mode", d.mode, s.nowMs, { it.label }, Modifier.weight(1f), showStatusLine = perValue)
+        }
+        if (shared && d.batteryPct.kind != EpistemicKind.Verified) {
+            val st = d.batteryPct.kind.style()
+            LlText("${st.label} · ${lastSeenText(d.batteryPct, s.nowMs)} (all four values)", role = TextRole.Small, tone = st.tone)
         }
         SectionHeader("Commands")
-        if (ui.density == DensityMode.Desktop) {
-            LlText("Keys: Space stages Hold · Shift+Enter confirms · Esc cancels", role = TextRole.Small, tone = Tone.Muted)
-        }
         if (!s.link.up) {
             LlText("No link: commands queue and expire after 20 s.", role = TextRole.Small, tone = Tone.Warn)
         }

@@ -140,6 +140,8 @@ fun <T> TelemetryValue(
     nowMs: Long,
     format: (T) -> String,
     modifier: Modifier = Modifier,
+    /** Hide the "Stale · Last seen" line when the caller shows one shared line for several values. */
+    showStatusLine: Boolean = true,
 ) {
     val style = value.kind.style()
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
@@ -159,7 +161,7 @@ fun <T> TelemetryValue(
                     )
             }
         }
-        if (value !is Epistemic.Verified) {
+        if (value !is Epistemic.Verified && showStatusLine) {
             val extra = (value as? Epistemic.Extrapolated)?.let { " ±${it.uncertaintyM.roundToInt()} m" } ?: ""
             LlText("${style.label}$extra · ${lastSeenText(value, nowMs)}", role = TextRole.Small, tone = style.tone)
         }

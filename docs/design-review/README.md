@@ -40,3 +40,17 @@ Checked and fine in all four variants: live video, lost video (empty frame + "NO
 (red waypoint on the map, flagged in the list, Send disabled).
 
 Seen, not fixed here (moved to the clutter pass): in narrow width the top bar clips "Run scenario" at the edge (it scrolls sideways).
+
+## Clutter pass (2026-12-10, afternoon)
+
+For each screen: the operator's main question, then what didn't help answer it. Before/after: `clutter-before/` → `clutter-after/`
+(01 normal night, 03 link lost night, 10 glove day, 11 narrow link lost).
+
+| Screen | Main question | Removed or demoted |
+| --- | --- | --- |
+| Normal supervision | "Is everything OK?" | Empty "Stale: none" and "Lost: none" lines are hidden; "Current" reads "all 4 drones". Map labels drop the redundant "· Verified". |
+| Link lost / GNSS jammed | "What do I do now?" | "Kestrel ±111 m, Heron ±111 m, …" becomes "all 4 drones ±111 m". The four identical "Stale · Last seen" footnotes become one line. Map labels shorten to "1 Kestrel · ±110 m". The grouped card is compact, so the next card and the selected drone are back above the fold. |
+| Top bar (all) | "What's the link/GNSS state?" | "Run scenario" (a demo tool) moved into the Chaos drawer, which also stops narrow width clipping it. |
+| Commands (desktop) | "What can I do with this drone?" | The 2-line keyboard paragraph is gone; the roster header says "Keys 1–4 · Space holds", and the confirm box already shows Shift+Enter / Esc. |
+
+Not changed: roster badges (four identical "Verified" badges still say something per drone), decision-card detail text, the video panel.

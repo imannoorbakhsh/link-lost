@@ -326,11 +326,12 @@ private class MapDrawContext(
             val age = d.position.ageMs(nowMs)
             val stateText =
                 when {
-                    position is Epistemic.Extrapolated -> "${style.label} ±${position.uncertaintyM.toInt()} m"
-                    d.position.kind == EpistemicKind.Verified || age == null -> style.label
+                    // Short on the map (the roster and panel carry the full state); never colour alone.
+                    position is Epistemic.Extrapolated -> "±${position.uncertaintyM.toInt()} m"
+                    d.position.kind == EpistemicKind.Verified || age == null -> null
                     else -> "${style.label} ${formatMmSs(age)}"
                 }
-            PendingLabel("${d.id.number} ${d.callsign} · $stateText", style.tone, p, r)
+            PendingLabel(listOfNotNull("${d.id.number} ${d.callsign}", stateText).joinToString(" · "), style.tone, p, r)
         }
 
     /** Places all drone labels together so none overlaps another label or a marker. */
