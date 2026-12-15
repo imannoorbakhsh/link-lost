@@ -103,7 +103,15 @@ sealed interface DecisionChoice {
         val callsign: String,
         val kind: CommandKind,
     ) : DecisionChoice {
-        override val label: String get() = kind.label
+        /** Short verb: the row is already headed by the drone's name, and three must fit across a glove-width panel. */
+        override val label: String
+            get() =
+                when (kind) {
+                    CommandKind.ReturnHome -> "Home"
+                    CommandKind.HoldPosition -> "Hold"
+                    CommandKind.ResumeRoute -> "Resume"
+                    CommandKind.UploadRoute -> kind.label
+                }
     }
 
     data class Retry(

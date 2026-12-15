@@ -42,5 +42,9 @@ tasks.register<JavaExec>("screenshots") {
         rootProject.layout.projectDirectory
             .dir("docs/screenshots")
             .asFile.absolutePath,
+        layout.buildDirectory
+            .dir("screenshot-sheets")
+            .get()
+            .asFile.absolutePath,
     )
 }

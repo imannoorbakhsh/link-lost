@@ -388,7 +388,8 @@ fun DecisionCardView(
                 verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
             ) {
                 LlText("${droneId.number} ${choices.first().callsign}", role = TextRole.BodyStrong)
-                ChoiceButtons(choices, glove, onChoice, firstIsPrimary = false)
+                // Wrapped, never stacked: stacking 3 per drone made a 4-drone card fill the glove panel.
+                ChoiceButtons(choices, glove = false, onChoice = onChoice, firstIsPrimary = false)
             }
         }
     }

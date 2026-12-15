@@ -8,13 +8,18 @@ import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.ConsoleSimulation
 import dev.linklost.core.console.ConsoleSnapshot
 import dev.linklost.core.model.DroneId
+import dev.linklost.core.model.Vec2
 import dev.linklost.designsystem.DensityMode
 import dev.linklost.designsystem.LinkLostTheme
 import dev.linklost.designsystem.ThemeMode
 import dev.linklost.ui.ConsoleScreen
 import dev.linklost.ui.ConsoleUiState
+import dev.linklost.ui.RouteDraft
 import dev.linklost.ui.ScenarioRun
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 import java.io.File
 
 /**
@@ -87,19 +92,93 @@ private fun shots(): List<Shot> {
     )
 }
 
-fun main(args: Array<String>) {
-    val out = File(args.firstOrNull() ?: "docs/screenshots").apply { mkdirs() }
-    for (shot in shots()) {
-        ImageComposeScene(shot.widthPx, shot.heightPx, Density(1f)) {
-            LinkLostTheme(theme = shot.ui.theme, density = shot.ui.density) {
-                ConsoleScreen(shot.snapshot, shot.ui, {})
-            }
-        }.use { scene ->
-            // A few frames so bundled fonts finish loading before capture.
-            repeat(5) { frame -> scene.render(frame * 16_000_000L) }
-            val png = scene.render(100_000_000L).encodeToData(EncodedImageFormat.PNG) ?: error("encode failed: ${shot.name}")
-            File(out, "${shot.name}.png").writeBytes(png.bytes)
-            println("wrote ${shot.name}.png")
+/** Six states x four variants (day, night, glove, narrow): taller frames so the side panel content is in view. */
+private fun stateMatrix(): List<Shot> {
+    val kestrel = DroneId(1)
+    val videoStale =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(10_000)
         }
+    val videoLost =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(25_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(25_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(16_000)
+        }
+    val grouped =
+        sim {
+            advanceBy(5_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(25_000)
+            dispatch(ConsoleAction.DropLink)
+            advanceBy(8_000)
+        }
+    val route = normal.drone(kestrel)!!.route
+    val reviewOk = RouteDraft(kestrel, route, reviewing = true)
+    val reviewBlocked = RouteDraft(kestrel, route + Vec2(3_950.0, 2_950.0), reviewing = true)
+    val base = ConsoleUiState(introDismissed = true, selected = kestrel)
+    val states =
+        listOf(
+            Triple("video-live", normal, base),
+            Triple("video-stale", videoStale, base),
+            Triple("video-lost", videoLost, base),
+            Triple("route-review", normal, base.copy(routeDraft = reviewOk)),
+            Triple("route-blocked", normal, base.copy(routeDraft = reviewBlocked)),
+            Triple("grouped-cards", grouped, base),
+        )
+    return states.flatMap { (name, snap, ui) ->
+        listOf(
+            Shot("$name-day", snap, ui.copy(theme = ThemeMode.Day), heightPx = 1_500),
+            Shot("$name-night", snap, ui.copy(theme = ThemeMode.Night), heightPx = 1_500),
+            Shot("$name-glove", snap, ui.copy(theme = ThemeMode.Night, density = DensityMode.Glove), heightPx = 1_500),
+            Shot("$name-narrow", snap, ui.copy(theme = ThemeMode.Day), widthPx = 420, heightPx = 2_000),
+        )
+    }
+}
+
+private fun render(shot: Shot): Image =
+    ImageComposeScene(shot.widthPx, shot.heightPx, Density(1f)) {
+        LinkLostTheme(theme = shot.ui.theme, density = shot.ui.density) {
+            ConsoleScreen(shot.snapshot, shot.ui, {})
+        }
+    }.use { scene ->
+        // A few frames so bundled fonts finish loading before capture.
+        repeat(5) { frame -> scene.render(frame * 16_000_000L) }
+        scene.render(100_000_000L)
+    }
+
+private fun Image.writePng(file: File) {
+    val png = encodeToData(EncodedImageFormat.PNG) ?: error("encode failed: ${file.name}")
+    file.writeBytes(png.bytes)
+    println("wrote ${file.path}")
+}
+
+/** One review sheet per state: its four variants side by side, scaled down. */
+private fun contactSheet(images: List<Image>): Image {
+    val cellW = 720
+    val cellH = 750
+    val surface = Surface.makeRasterN32Premul(cellW * images.size, cellH)
+    images.forEachIndexed { i, img ->
+        val scale = minOf(cellW.toFloat() / img.width, cellH.toFloat() / img.height)
+        surface.canvas.drawImageRect(img, Rect.makeXYWH(i * cellW.toFloat(), 0f, img.width * scale, img.height * scale))
+    }
+    return surface.makeImageSnapshot()
+}
+
+/** args: [docs/screenshots] [contact-sheet dir, not committed]. */
+fun main(args: Array<String>) {
+    val out = File(args.getOrElse(0) { "docs/screenshots" }).apply { mkdirs() }
+    val sheets = File(args.getOrElse(1) { "build/screenshot-sheets" }).apply { mkdirs() }
+    for (shot in shots()) render(shot).writePng(File(out, "${shot.name}.png"))
+    val states = File(out, "states").apply { mkdirs() }
+    stateMatrix().chunked(4).forEach { variants ->
+        val images = variants.map { shot -> render(shot).also { it.writePng(File(states, "${shot.name}.png")) } }
+        contactSheet(images).writePng(File(sheets, "${variants.first().name.substringBeforeLast("-")}.png"))
     }
 }

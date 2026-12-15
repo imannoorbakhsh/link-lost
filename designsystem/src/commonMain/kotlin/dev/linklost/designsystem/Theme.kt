@@ -110,8 +110,8 @@ fun Palette.color(tone: Tone): Color =
 /** Translucent fill of a tone (uncertainty areas, heading cones). Always paired with an outline. */
 fun Palette.wash(tone: Tone): Color = color(tone).copy(alpha = 0.14f)
 
-/** Dims content that is no longer current (a frozen video frame). Always paired with a state label. */
-fun Palette.scrim(): Color = bg.copy(alpha = 0.55f)
+/** Dims content that is no longer current (a frozen video frame). Light enough to still read the frame; always paired with a state label. */
+fun Palette.scrim(): Color = bg.copy(alpha = 0.3f)
 
 @Immutable
 data class TextStyles(

@@ -24,3 +24,19 @@ The before/after pairs below are the screens where something changed. `before/` 
 1. ~~One link-loss card per drone is noisy.~~ **Done** (grouped link-loss cards): one card per shared cause, with group actions and a row per drone.
 2. The Commands keyboard hint wraps onto two lines at 300 dp. Shorten it, or show it once in the top bar.
 3. Labels avoid each other and markers, but can still cover an uncertainty ring.
+
+## State matrix review (2026-12-10, afternoon)
+
+Six states × four variants: 24 renders in `docs/screenshots/states/` (`./gradlew :desktopApp:screenshots`).
+States: video live, video stale, video lost, route review, route blocked, grouped link-loss card. Variants: day, night, glove (night), narrow (day).
+I reviewed each state through a 2×2 contact sheet (written to `desktopApp/build/screenshot-sheets/`, not committed) and opened the problem renders at full size.
+
+| Problem | Fix | Before / after |
+| --- | --- | --- |
+| **Stale video unreadable at night.** The frozen frame's terrain used the *decorative* `contour` token (near-invisible at night by design), then a 55 % dimming layer. | Terrain in the feed uses the readable `muted` tone (here it is content, not decoration); dimming lowered to 30 %. The dashed amber border and "STILL FRAME · mm:ss old" still mark it as stale. | `states-before/video-stale-sheet.png` → `states-after/video-stale-sheet.png` |
+| **Glove grouped card filled the panel.** 4 drones × 3 full-width 56 dp buttons. | Per-drone actions wrap instead of stacking, and use short verbs (*Home / Hold / Resume*) because the row is already headed by the drone's name. Group actions stay full width. Every target is still ≥ 56 dp. | `states-before/grouped-cards-sheet.png` → `states-after/grouped-cards-sheet.png` |
+
+Checked and fine in all four variants: live video, lost video (empty frame + "NO VIDEO · last frame mm:ss ago"), route review, route blocked
+(red waypoint on the map, flagged in the list, Send disabled).
+
+Seen, not fixed here (moved to the clutter pass): in narrow width the top bar clips "Run scenario" at the edge (it scrolls sideways).
