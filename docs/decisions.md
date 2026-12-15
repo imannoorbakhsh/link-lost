@@ -286,3 +286,53 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - Commands are at-most-once by id (the drone remembers its answer); the ground retransmits unacknowledged commands every
   2 s until the 8 s timeout; expiry is still checked on every copy. Telemetry is latest-wins by sequence number;
   timestamps are capped at arrival. Full reasoning: `docs/adr/003-delivery-semantics.md`.
+
+## 2026-12-15: reskin to the approved Figma design
+
+### Docked rails, not a full-bleed map
+
+- Know on the left (fleet, trust key, video), see in the middle, act on the right (headline, decisions, details, command dock). The
+  floating version was already tried (`docs/layout-comparison.md`): its panels covered the geofence and the drones at the edges.
+  On this screen a covered drone is a wrong answer, so the map gets less area but nothing lies on top of it except zoom controls.
+- The command dock has a fixed place and its status line sits *above* the buttons, so a new status never moves a button under
+  the pointer. Figma has the note below. Each fleet row reserves its command slot for the same reason.
+- A three-aircraft outage fits at 1440×900 in glove density with 56 dp targets, and a four-aircraft one fits on desktop. Both are
+  tested against unclipped bounds, because a scrolling rail would otherwise hide the overflow. With four aircraft in glove
+  density all rows still show, but Dismiss and the details below them need a scroll.
+
+### Map symbols informed by APP-6
+
+- Replaces our own arrowheads. The friendly-air frame is a shape operators may already know, and APP-6 already uses a dashed frame
+  for "anticipated", which is what an estimate is. Informed by, not compliant: colour means trust here (`docs/credits.md`).
+- Symbols stay upright, so course is shown by the line ahead, and only for verified drones. An estimate gets the track from
+  its last fix instead: what we knew, and how far we have guessed since.
+- Labels may not cover a last-fix outline, its track or the error ring. On a narrow map only the selected drone's label keeps
+  its chip, because four chips hid the routes; symbol shape and the fleet list still carry the state.
+
+### Colour vision: colour alone fails
+
+CIEDE2000 distance between trust colours, after Machado et al. 2009 at severity 1.0. Below about 10 we treat a pair as too close.
+
+| Pair | Night: normal / deut. / prot. | Day: normal / deut. / prot. |
+| --- | --- | --- |
+| verified – stale | 40.4 / **1.8** / **9.0** | 39.8 / **5.1** / **4.2** |
+| verified – estimated | 54.8 / 55.4 / 52.1 | 44.3 / 43.4 / 42.5 |
+| verified – lost | 72.7 / 16.0 / 28.7 | 64.8 / **7.7** / **9.9** |
+| stale – estimated | 53.9 / 56.1 / 50.7 | 44.9 / 46.2 / 41.8 |
+| stale – lost | 37.0 / 16.7 / 23.0 | 20.3 / **2.7** / **5.7** |
+| estimated – lost | 58.9 / 41.7 / 32.3 | 52.5 / 47.1 / 41.3 |
+
+- We kept the colours (they also have to pass the contrast tests) and rely on glyph, border and word. `ColourVisionTest` pins the
+  table and fails if two states share any of those three. This is a calculation, not a test with colour-blind people.
+- That is why **Lost has a long-dash border** where Figma draws it solid: solid is already Verified's border.
+
+### Where the build differs from Figma, and why
+
+- **Commands:** Hold, Resume, Return. Core has no Loiter or Land, and core was frozen. No digits on the buttons: `1`–`4` select drones.
+- **Figures:** only what the snapshot has. No satellite count, no latitude and longitude (local metres instead), no battery on arrival
+  (battery now instead). Time home is the straight-line distance at the current speed, marked "≈". `DataHonestyTest` feeds
+  unusual values and checks that the screen follows.
+- **Recommended** marks the first choice core offers for a card. Retry is never recommended: repeating a command whose outcome is
+  unknown should be a deliberate choice.
+- **Restored card:** no drift outlines on the map. The report holds distance and direction, not the estimated position itself.
+- **Kept although Figma leaves them out:** Chaos, zoom and Fit, faint contours, Edit route.

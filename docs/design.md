@@ -26,17 +26,17 @@
 
 ### A. Normal supervision
 
-Glance at the **Situation** block (Current / Stale or estimated / Lost / Next). Roster badges and map markers carry the same state
-in colour, line style, icon and words. Nothing needs action, so "Next" says there are no decisions pending.
+Glance at the **Situation** block (one headline, then what is waiting). Roster badges and map markers carry the same state
+in colour, line style, icon and words. Nothing needs action, so the headline reads "Everything is current" and "no decisions waiting".
 
 ### B. Link lost
 
-1. The top bar shows *Link down mm:ss*, and telemetry turns Stale with *Last seen mm:ss*.
+1. The top bar shows *No link mm:ss*, and telemetry turns Stale with *Last seen mm:ss*.
 2. Positions become Extrapolated, with rings that grow over time.
 3. The video panel freezes on the last frame, dimmed and labelled with its age.
-4. At 30 s, one **grouped card** appears: "No link to 4 drones since T+…".
+4. At 30 s, one **grouped card** appears: "Link lost · 4 aircraft", with the time since contact.
 5. The operator either acts on all drones (*All: Return home*) or drone by drone. A command given while the link is down **queues**, and if the link
-   stays down past 20 s it **times out** rather than firing late.
+   stays down past 20 s it **expires** rather than firing late.
 6. When the link returns, queued commands go out and Decisions offers **Retry** for anything that timed out.
 
 ### C. GNSS jammed (link up)
@@ -67,7 +67,7 @@ A one-line banner says what the console is and offers the 50-second guided scena
 | A1 | Operators read state from **icons and words**, not just colour. | Colour-blindness, glare, night use. | Tester task 4 in the field form; ask what a dashed amber badge means. |
 | A2 | "**Last seen mm:ss**" is understood faster than an absolute timestamp. | Age is what matters for trust. | Compare answers to "how old is this battery reading?" |
 | A3 | An **uncertainty ring** is read as "the drone is somewhere in here", not as a zone or a target. | Misreading changes decisions. | Ask testers to describe the ring in their own words. |
-| A4 | **Decisions first** in the side panel beats details first when something is wrong. | Time to first correct action. | Time from link loss to the first command. |
+| A4 | **Decisions first** in the right rail beats details first when something is wrong. | Time to first correct action. | Time from link loss to the first command. |
 | A5 | One **grouped** link-loss card beats one card per drone. | Less noise, same control. | Watch whether testers find the per-drone actions. |
 | A6 | Two-step commands (stage + confirm) are worth the extra step on desktop; slide-to-commit is enough in gloves. | Errors versus speed. | Count accidental commands and abandoned confirms. |
 | A7 | "**Timed out · outcome unknown**" leads operators to check the drone's mode rather than retry blindly. | Duplicate or conflicting commands. | Observe what they do after a timeout. |

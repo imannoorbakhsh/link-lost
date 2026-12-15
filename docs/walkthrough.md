@@ -40,7 +40,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 | **Trust is part of the data type** (`Epistemic<T>`: Verified < 2 s, Stale, Extrapolated, Lost ≥ 60 s). Each state gets colour + line style + icon + words. | The UI cannot show a value without its trust level. That removes the main failure: acting on old data that looks live. | More verbose UI code, and every component needs four states. The thresholds are guesses (see the open questions in `design.md`). |
 | **Commands never claim success early**: Queued → Sent → Acknowledged/Failed/TimedOut; queued expires at 20 s; the drone also refuses expired commands; a retry is a new command. | No silent "it worked". An old command can't fire minutes later after the link returns. | A late acknowledgement after a timeout is ignored, so the operator must check the drone's mode. More states to explain. |
 | **Pure, deterministic sim** behind a facade: `step(world, actions)`, seeded hash noise, actions applied on the next tick. | Every rule is unit-testable with exact boundaries (the 30 s card, 20 s expiry, 60 s Lost). Runs replay identically. | The sim is simple: one shared link, synthetic terrain, no wind or comms physics. The UI is honest about a toy world. |
-| **Decisions, not alerts**: one docked queue, decisions first in the side panel; link loss grouped into **one card per cause** with group and per-drone actions. | What to do next is the first thing on screen; no modal interrupts. | Grouping by "same last-received tick" works because all drones share one link; per-drone radios would need a different cause key. |
+| **Decisions, not alerts**: one docked queue, decisions first in the right rail; link loss grouped into **one card per cause** with group and per-drone actions. | What to do next is the first thing on screen; no modal interrupts. | Grouping by "same last-received tick" works because all drones share one link; per-drone radios would need a different cause key. |
 | **Canvas map and tokens, no SDKs**: everything drawn on Compose Canvas; theme generated from `tokens.json`. | No API keys, works on desktop, web (Wasm) and Android from one codebase; the design system is enforced, not suggested. | No real geography; map rendering and hit-testing are ours to maintain. |
 
 ## 3. Known weaknesses (honest list)
@@ -56,7 +56,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
   - Card text is built in `core` (no localisation).
   - Inserting a waypoint between two others isn't supported, and there's no undo.
   - The drone keeps its last mode on link loss (real lost-link behaviour varies).
-  - The console never sees a drone's velocity. The map's 30-second lines come from `MotionTracker`, which divides the distance
+  - The console never sees a drone's velocity. The map's 20-second lines come from `MotionTracker`, which divides the distance
     between reported positions by the time between them over a 1–3 s window. They lag a turn by up to about three seconds.
   - The map's camera fits the whole canvas. The pointer tests assume that fit, which is one reason the full-bleed layout
     experiment was not adopted (`docs/layout-comparison.md`).
@@ -95,11 +95,11 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
     The meanings are mine: Astro grades *severity*; Link Lost grades *trust in a value*. The one deliberate change from before:
     "estimated" got its own teal so an uncertainty ring no longer looks like the blue of a selection or a button.
 11. **"How does the map show what you don't know?"**
-    With shape first, colour second. A verified drone is a filled arrowhead; stale is a hollow dashed one; an estimate is an open
-    chevron (the direction is a guess, so the shape is not closed) inside a dotted ring drawn to scale; lost is a crossed circle
-    with no direction at all. The 30-second line ahead of a drone is worked out from the positions it reported, never invented,
-    and it keeps the drone's line style. Healthy drones are drawn smaller with quiet labels, so the selected drone and any drone
-    with a problem stand out first.
+    With shape first, colour second. A verified drone has a solid frame; stale is the same frame, dimmed; an estimate has a dashed
+    frame inside an error ring drawn to scale, with an empty outline where the drone was last really seen; lost is greyed and crossed
+    out. The 20-second line ahead of a verified drone is worked out from the positions it reported, never invented. The frame is
+    informed by NATO APP-6, where dashed already means "anticipated". Colour alone would not work: with deuteranopia, verified
+    and stale are nearly the same colour at night, and a test documents that.
 12. **"Why should we trust a demo built this fast?"**
     Trust the parts that are checked, not the speed:
     - the contracts have exhaustive boundary tests;
