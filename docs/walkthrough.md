@@ -5,7 +5,7 @@ All numbers here come from runs in this repo. Where something was not run, it sa
 
 ## 1. How the code fits together
 
-```
+```text
 core  (pure Kotlin, no UI)
  ├─ epistemic/   Epistemic<T> + EpistemicPolicy   ← every value carries how much to trust it
  ├─ command/     Command + CommandLifecycle       ← legal transitions only, 20 s expiry, 8 s ack timeout
