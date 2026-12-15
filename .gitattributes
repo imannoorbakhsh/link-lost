@@ -1,0 +1,15 @@
+# Normalise line endings regardless of local core.autocrlf.
+* text=auto eol=lf
+
+# Must stay LF or the Linux CI runner fails with "sh\r: not found".
+gradlew text eol=lf
+*.sh text eol=lf
+
+# Windows scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaries
+*.jar binary
+*.png binary
+*.wasm binary

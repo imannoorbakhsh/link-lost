@@ -1,0 +1,30 @@
+{
+    "spec": {
+        "template_id": "kmt",
+        "parameters": {
+            "utm_source": "other",
+            "utm_medium": "other",
+            "utm_campaign": "other"
+        },
+        "targets": {
+            "android": {
+                "ui": [
+                    "compose"
+                ]
+            },
+            "desktop": {
+                "ui": [
+                    "compose"
+                ]
+            },
+            "web": {
+                "ui": [
+                    "compose"
+                ]
+            }
+        },
+        "include_tests": true,
+        "build_system": "gradle"
+    },
+    "timestamp": "2026-12-09T22:03:48.528644044Z"
+}
