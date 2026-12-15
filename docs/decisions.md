@@ -96,3 +96,11 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - First visit: a non-modal banner under the top bar names the thing ("A simulated drone console") and offers one primary action
   ("Run 50-second scenario") plus "Explore on my own". A UI test checks that both are on the first frame, with no ticks and no input.
 - Skip clears every chaos effect. Restart (or "Run again") starts the timeline over with a reset. After dismissal, "Run scenario" stays in the top bar.
+
+### Pre-push check (2026-12-10)
+
+- `gradlew` was tracked as `100644`, so on the Linux CI runner `./gradlew` would fail with "Permission denied".
+  It is now `100755` (`git update-index --chmod=+x`).
+- Every Gradle task named in `ci.yml` exists in the build (checked against `./gradlew tasks --all`); actionlint reports 0 errors.
+- Tracked files contain no local paths, usernames, emails or secrets. The remaining third-party names are tool, platform or license names
+  (JetBrains Runtime, Gradle, browsers, the IBM Plex font license), not product branding.
