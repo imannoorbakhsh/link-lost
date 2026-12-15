@@ -128,6 +128,18 @@ fun MissionMapView(
     val latestOnSelect by rememberUpdatedState(onSelect)
     val latestOnPlan by rememberUpdatedState(onPlan)
 
+    // Derived once per snapshot, not on every pan or zoom frame. The selected drone is last, so its symbol sits on top and its
+    // label is placed first.
+    val drawOrder = remember(snapshot.drones, selected) { snapshot.drones.sortedBy { it.id == selected } }
+    // Drones named on a warning or critical decision: they must stand out even while their data is fresh.
+    val attention =
+        remember(snapshot.decisions) {
+            snapshot.decisions
+                .filter { it.severity != Severity.Info }
+                .flatMap { it.droneIds }
+                .toSet()
+        }
+
     // Pure read: the fitted camera is derived, not written, so drawing never mutates state.
     fun cam(): Camera = camera ?: Camera.fit(map.widthM, map.heightM, size.width, size.height)
 
@@ -236,20 +248,12 @@ fun MissionMapView(
                     chipRoom.toPx(),
                 )
             ctx.drawBase(this, snapshot)
-            snapshot.drones.sortedBy { it.id == selected }.forEach { ctx.drawRoute(this, it, it.id == selected) }
-            // Drones named on a warning or critical decision: they must stand out even while their data is fresh.
-            val attention =
-                snapshot.decisions
-                    .filter { it.severity != Severity.Info }
-                    .flatMap { it.droneIds }
-                    .toSet()
+            drawOrder.forEach { ctx.drawRoute(this, it, it.id == selected) }
             val selectedDrone = selected?.let(snapshot::drone)
             val rings = selectedDrone?.let { ctx.drawDistanceRings(this, it, snapshot.map) }.orEmpty()
             val plan = listOfNotNull(plannedReturn?.let { ctx.drawReturn(this, it, snapshot.map) })
-            // Selected drone last so its symbol sits on top; its label is placed first so it gets the best spot.
-            val drones = snapshot.drones.sortedBy { it.id == selected }
             val droneLabels =
-                drones.mapNotNull { ctx.drawDrone(this, it, it.id == selected, motion[it.id], snapshot.nowMs, it.id in attention) }
+                drawOrder.mapNotNull { ctx.drawDrone(this, it, it.id == selected, motion[it.id], snapshot.nowMs, it.id in attention) }
             val orderedLabels = (droneLabels + plan).sortedByDescending { it.emphasis }
             val overlays = listOfNotNull(controlsBox, footerBox)
             ctx.placeAndDrawLabels(this, orderedLabels + ctx.staticLabels(this, snapshot) + rings, overlays, spacing.xs.toPx())
