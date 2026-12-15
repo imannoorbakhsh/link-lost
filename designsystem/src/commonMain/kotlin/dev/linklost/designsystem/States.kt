@@ -19,6 +19,7 @@ import dev.linklost.core.model.formatMmSs
 
 // State → visual mapping. Every state is a colour, a glyph, a border style and a word, so colour is never the only cue.
 
+/** How one state looks: a [tone], a [glyph], a [line] style and words, so colour is never the only cue. */
 data class StateStyle(
     val tone: Tone,
     val glyph: Glyph,
@@ -29,6 +30,7 @@ data class StateStyle(
     val word: String = label,
 )
 
+/** How a trust level is drawn: verified solid, stale dashed, estimated dotted, lost long-dashed. */
 fun EpistemicKind.style(): StateStyle =
     when (this) {
         EpistemicKind.Verified -> StateStyle(Tone.Verified, Glyph.Verified, "Verified", LineStyle.Solid)
@@ -55,8 +57,10 @@ val ExpiredStyle = StateStyle(Tone.Muted, Glyph.Close, "Expired · never sent", 
 /** True when the command timed out while still queued, as opposed to sent and never answered. */
 val Command.expiredUnsent: Boolean get() = status == CommandStatus.TimedOut && sentAtMs == null
 
+/** The style of a command as the operator should read it: expired-unsent is its own state, otherwise its [CommandStatus]. */
 fun Command.style(): StateStyle = if (expiredUnsent) ExpiredStyle else status.style()
 
+/** "Last seen 00:12", or "Never seen" when there was no report. */
 fun lastSeenText(
     value: Epistemic<*>,
     nowMs: Long,

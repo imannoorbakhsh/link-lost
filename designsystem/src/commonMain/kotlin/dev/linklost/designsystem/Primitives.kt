@@ -26,6 +26,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 
+/**
+ * The only text composable. Size, weight and font come from [role], colour from [tone]; labels are uppercased on screen
+ * only. Ellipsizes instead of clipping.
+ */
 @Composable
 fun LlText(
     text: String,
@@ -76,6 +80,7 @@ enum class LineStyle(
     Fence(listOf(10f, 6f)),
 }
 
+/** The dash pattern scaled by [unitPx] (the pixels in one dp); null for a solid line. */
 fun LineStyle.pathEffect(unitPx: Float): PathEffect? =
     dash.takeIf { it.isNotEmpty() }?.let { d -> PathEffect.dashPathEffect(FloatArray(d.size) { d[it] * unitPx }) }
 

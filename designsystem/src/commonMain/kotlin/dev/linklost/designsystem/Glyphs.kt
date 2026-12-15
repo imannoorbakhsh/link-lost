@@ -44,6 +44,7 @@ enum class Glyph {
     Battery,
 }
 
+/** A [glyph] as a [size] square icon in the colour of [tone]. */
 @Composable
 fun GlyphIcon(
     glyph: Glyph,
@@ -56,6 +57,7 @@ fun GlyphIcon(
     Canvas(modifier.size(size)) { drawGlyph(glyph, color, cutout) }
 }
 
+/** Draws [glyph] into the current bounds in [color]; [cutout] is the colour behind it, for shapes that punch a hole. */
 fun DrawScope.drawGlyph(
     glyph: Glyph,
     color: Color,

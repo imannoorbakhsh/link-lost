@@ -21,6 +21,7 @@ import org.jetbrains.compose.resources.Font
 
 // Shapes only. Values come from design-tokens/tokens.json via GeneratedTokens.
 
+/** Every colour the console uses, for one theme. Values come from tokens.json; UI asks for a [Tone] or a field here, never a hex. */
 @Immutable
 data class Palette(
     /**
@@ -62,6 +63,7 @@ data class Palette(
     val lostTint: Color,
 )
 
+/** The 4 dp spacing scale (xs 4 to xxl 32). */
 @Immutable
 data class Spacing(
     val xs: Dp,
@@ -72,18 +74,21 @@ data class Spacing(
     val xxl: Dp,
 )
 
+/** Line widths: [hairline] for every border and rule, [regular] for the focus ring and the selected waypoint. */
 @Immutable
 data class Strokes(
     val hairline: Dp,
     val regular: Dp,
 )
 
+/** Corner radii. Nothing is rounder than [md]. */
 @Immutable
 data class Radii(
     val sm: Dp,
     val md: Dp,
 )
 
+/** Fixed layout measures: rail widths, breakpoints and the columns that keep ticking numbers from moving their neighbours. */
 @Immutable
 data class LayoutTokens(
     val narrowBreakpoint: Dp,
@@ -110,12 +115,14 @@ data class LayoutTokens(
     val stepColumn: Dp,
 )
 
+/** One size and line height from the type scale; both in sp. */
 @Immutable
 data class TypeSize(
     val size: TextUnit,
     val lineHeight: TextUnit,
 )
 
+/** The sizes behind [TextStyles], as in tokens.json. None is under 12 sp. */
 @Immutable
 data class TypeScale(
     val small: TypeSize,
@@ -129,6 +136,7 @@ data class TypeScale(
     val focal: TypeSize,
 )
 
+/** What changes between desktop and glove mode: the smallest target, the gap between controls and padding. */
 @Immutable
 data class DensityTokens(
     val minTarget: Dp,
@@ -139,13 +147,16 @@ data class DensityTokens(
 /** Uppercase labels need a little tracking to stay readable at 12 sp. */
 private const val LABEL_TRACKING = 0.06
 
+/** Which [Palette] is in use. */
 enum class ThemeMode { Day, Night }
 
+/** [Glove] makes every target at least 56 dp and commits with a slide; [Desktop] uses 32 dp targets and buttons. */
 enum class DensityMode { Glove, Desktop }
 
 /** Semantic colour roles. Components ask for a role, never a raw colour. */
 enum class Tone { Text, Muted, Accent, Ok, Warn, Danger, OnAccent, Verified, Stale, Estimated, Lost }
 
+/** The colour a [Tone] stands for in this palette. */
 fun Palette.color(tone: Tone): Color =
     when (tone) {
         Tone.Text -> text
@@ -164,6 +175,7 @@ fun Palette.color(tone: Tone): Color =
 /** Dims content that is no longer current (a frozen video frame). Light enough to still read the frame; always paired with a state label. */
 fun Palette.scrim(): Color = bg.copy(alpha = 0.3f)
 
+/** The ten text styles. Figma names them LL/Title, LL/Body and so on; see docs/decisions.md for the weights that differ. */
 @Immutable
 data class TextStyles(
     val small: TextStyle,
@@ -182,8 +194,10 @@ data class TextStyles(
     val focalValue: TextStyle,
 )
 
+/** A text style by name, for [LlText]. */
 enum class TextRole { Small, Body, BodyStrong, Title, Label, Value, ValueSmall, Control, Focal, FocalValue }
 
+/** The style a [TextRole] stands for. */
 fun TextStyles.of(role: TextRole): TextStyle =
     when (role) {
         TextRole.Small -> small
@@ -198,6 +212,7 @@ fun TextStyles.of(role: TextRole): TextStyle =
         TextRole.FocalValue -> focalValue
     }
 
+/** Token values outside composition (tests, previews). In UI code use [LinkLost]. */
 object Tokens {
     fun palette(mode: ThemeMode): Palette = if (mode == ThemeMode.Day) GeneratedTokens.day else GeneratedTokens.night
 
@@ -228,6 +243,7 @@ object LinkLost {
     val layout: LayoutTokens get() = Tokens.layout
 }
 
+/** Provides the palette, density, spacing and text styles to [content]. Everything in the design system needs it. */
 @Composable
 fun LinkLostTheme(
     theme: ThemeMode = ThemeMode.Day,

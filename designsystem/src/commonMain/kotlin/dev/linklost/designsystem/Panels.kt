@@ -45,6 +45,7 @@ fun Modifier.bottomHairline(color: Color = LinkLost.palette.line): Modifier {
     }
 }
 
+/** A muted uppercase heading for a group of rows, with an optional [trailing] item at the end. */
 @Composable
 fun SectionHeader(
     title: String,
@@ -197,6 +198,7 @@ private fun BatteryReading(battery: Epistemic<Double>) {
     }
 }
 
+/** [Progress] as small muted words, with the countdown in mono digits when there is one. */
 @Composable
 fun ProgressText(
     progress: Progress,
@@ -238,6 +240,7 @@ fun TrustKey(
 
 // ---------- decisions ----------
 
+/** One button on a decision: its [label], what it does, and whether it is the recommended choice. */
 data class DecisionAction(
     val label: String,
     val onClick: () -> Unit,
@@ -399,6 +402,10 @@ data class UnansweredCommand(
     val style: StateStyle,
 )
 
+/**
+ * What changed while the link was down: how long, drift from the estimate and battery per drone, and the commands that
+ * never got an answer. [onDismiss] closes it.
+ */
 @Composable
 fun ReconnectPanel(
     downFor: String,
