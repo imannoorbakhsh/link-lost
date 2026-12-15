@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -228,16 +229,17 @@ private fun TopBar(
     ui: ConsoleUiState,
     onIntent: (UiIntent) -> Unit,
 ) {
-    Row(
+    // Wraps onto a second line when narrow instead of scrolling sideways: status must never be clipped off-screen.
+    FlowRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = LinkLost.layout.topBar)
             .background(LinkLost.palette.surface)
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = LinkLost.density.padding, vertical = LinkLost.spacing.xs)
             .testTag("top-bar"),
         horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
             LlText("Link Lost", role = TextRole.BodyStrong)
