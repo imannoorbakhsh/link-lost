@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -137,7 +138,8 @@ fun MissionMapView(
         radius: Float,
     ): Int? = latestDraft?.let { d -> nearestWithin(d.waypoints.map { cam().toScreen(it, size.width, size.height) }, x, y, radius) }
 
-    Box(modifier) {
+    // Clip: zoomed or panned map content must never paint over the side panels.
+    Box(modifier.clipToBounds()) {
         Canvas(
             Modifier
                 .fillMaxSize()
