@@ -11,6 +11,8 @@ data class Motion(
     /** Metres per second, east (x) and north (y). */
     val velocity: Vec2,
     val asOfMs: Long,
+    /** The last verified position. The snapshot only holds the newest estimate, so the console remembers where the drone really was. */
+    val lastFix: Vec2? = null,
 )
 
 /**
@@ -43,7 +45,8 @@ data class MotionTracker(
             nextSamples[d.id] = kept
             val oldest = kept.first()
             val dtMs = at - oldest.atMs
-            if (dtMs >= MIN_SPAN_MS) nextMotion[d.id] = Motion((pos - oldest.position) * (1_000.0 / dtMs), at)
+            val fix = if (d.position is Epistemic.Verified) pos else motion[d.id]?.lastFix
+            if (dtMs >= MIN_SPAN_MS) nextMotion[d.id] = Motion((pos - oldest.position) * (1_000.0 / dtMs), at, fix)
         }
         return MotionTracker(nextSamples, nextMotion)
     }
@@ -56,6 +59,6 @@ data class MotionTracker(
         const val MIN_SPAN_MS = 1_000L
 
         /** The map draws each velocity as the distance covered in this many seconds. */
-        const val VECTOR_SECONDS = 30
+        const val VECTOR_SECONDS = 20
     }
 }

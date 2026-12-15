@@ -32,6 +32,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import dev.linklost.core.command.CommandKind
 import dev.linklost.core.console.ConsoleController
 import dev.linklost.core.console.ConsoleSnapshot
 import dev.linklost.core.epistemic.EpistemicPolicy
@@ -140,6 +141,10 @@ fun ConsoleScreen(
                     draft = ui.routeDraft,
                     onPlan = onIntent,
                     motion = motion,
+                    plannedReturn =
+                        ui.staged?.takeIf { armed && it.kind == CommandKind.ReturnHome }?.let { staged ->
+                            snapshot.drone(staged.droneId)?.let { returnPlan(it, snapshot.map, motion[it.id]) }
+                        },
                 )
             // Arming swaps the content, so it also gets its own scroll position: a review always opens at its top.
             val scroll = key(armed) { rememberScrollState() }

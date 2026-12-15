@@ -27,6 +27,8 @@ data class LabelRequest(
     val width: Float,
     val height: Float,
     val gap: Float,
+    /** Try right on the anchor first, for labels that belong on a line. */
+    val centered: Boolean = false,
 )
 
 /**
@@ -61,16 +63,18 @@ fun placeLabels(
 
 private fun candidates(r: LabelRequest): List<LabelBox> {
     val (x, y, w, h, g) = r
-    return listOf(
-        LabelBox(x + g, y - h / 2, w, h), // right
-        LabelBox(x + g, y - g - h, w, h), // right, above
-        LabelBox(x + g, y + g, w, h), // right, below
-        LabelBox(x - g - w, y - h / 2, w, h), // left
-        LabelBox(x - g - w, y - g - h, w, h), // left, above
-        LabelBox(x - g - w, y + g, w, h), // left, below
-        LabelBox(x - w / 2, y - g - h, w, h), // above
-        LabelBox(x - w / 2, y + g, w, h), // below
-    )
+    val onAnchor = if (r.centered) listOf(LabelBox(x - w / 2, y - h / 2, w, h)) else emptyList()
+    return onAnchor +
+        listOf(
+            LabelBox(x + g, y - h / 2, w, h), // right
+            LabelBox(x + g, y - g - h, w, h), // right, above
+            LabelBox(x + g, y + g, w, h), // right, below
+            LabelBox(x - g - w, y - h / 2, w, h), // left
+            LabelBox(x - g - w, y - g - h, w, h), // left, above
+            LabelBox(x - g - w, y + g, w, h), // left, below
+            LabelBox(x - w / 2, y - g - h, w, h), // above
+            LabelBox(x - w / 2, y + g, w, h), // below
+        )
 }
 
 private fun clamp(

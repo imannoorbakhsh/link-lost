@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -39,12 +43,15 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
 import dev.linklost.core.console.ConsoleSnapshot
 import dev.linklost.core.console.DroneView
 import dev.linklost.core.console.Severity
@@ -56,27 +63,32 @@ import dev.linklost.core.epistemic.kind
 import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.MissionMap
 import dev.linklost.core.model.Vec2
-import dev.linklost.core.model.formatMmSs
-import dev.linklost.core.model.headingOf
 import dev.linklost.designsystem.Emphasis
 import dev.linklost.designsystem.LineStyle
 import dev.linklost.designsystem.LinkLost
 import dev.linklost.designsystem.LlButton
 import dev.linklost.designsystem.LlText
+import dev.linklost.designsystem.Measure
 import dev.linklost.designsystem.Palette
+import dev.linklost.designsystem.Reading
+import dev.linklost.designsystem.StateStyle
 import dev.linklost.designsystem.TextRole
+import dev.linklost.designsystem.TextStyles
 import dev.linklost.designsystem.Tone
+import dev.linklost.designsystem.chipSize
 import dev.linklost.designsystem.color
+import dev.linklost.designsystem.drawChip
+import dev.linklost.designsystem.drawHome
+import dev.linklost.designsystem.drawLastFix
+import dev.linklost.designsystem.drawUav
+import dev.linklost.designsystem.homeBounds
 import dev.linklost.designsystem.pathEffect
 import dev.linklost.designsystem.style
-import dev.linklost.designsystem.styledOutline
-import dev.linklost.designsystem.wash
-import kotlin.math.PI
-import kotlin.math.cos
+import dev.linklost.designsystem.trustMeasure
+import dev.linklost.designsystem.uavBounds
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 private const val GRID_M = 500.0
 private const val ZOOM_STEP = 1.4
@@ -93,19 +105,22 @@ fun MissionMapView(
     draft: RouteDraft? = null,
     onPlan: (UiIntent) -> Unit = {},
     motion: Map<DroneId, Motion> = emptyMap(),
+    /** An armed "Return home": drawn as a plan, not as something the drone is doing. */
+    plannedReturn: ReturnPlan? = null,
 ) {
     val palette = LinkLost.palette
-    val small = LinkLost.text.small
+    val text = LinkLost.text
     val strokes = LinkLost.strokes
     val spacing = LinkLost.spacing
     val target = LinkLost.density.minTarget
+    val chipRoom = LinkLost.layout.railAct * 1.5f
     val measurer = rememberTextMeasurer()
     var size by remember { mutableStateOf(Size.Zero) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var hover by remember { mutableStateOf<Offset?>(null) }
     // Overlays the drone labels must keep clear of, measured where they really are.
     var controlsBox by remember { mutableStateOf<LabelBox?>(null) }
-    var legendBox by remember { mutableStateOf<LabelBox?>(null) }
+    var footerBox by remember { mutableStateOf<LabelBox?>(null) }
     val map = snapshot.map
     // Gesture handlers outlive recompositions: read the latest values, never a captured snapshot.
     val latestSnapshot by rememberUpdatedState(snapshot)
@@ -130,7 +145,7 @@ fun MissionMapView(
                 .onSizeChanged {
                     // Keep the operator's pan/zoom across resizes; only the initial fit is derived from size.
                     size = Size(it.width.toFloat(), it.height.toFloat())
-                }.semantics { contentDescription = mapDescription(snapshot, selected) }
+                }.semantics { contentDescription = "Mission map, ${snapshot.drones.size} drones" }
                 .pointerInput(Unit) {
                     // Hit-test at the PRESS, not where touch slop is crossed: a quick drag starts 20+ px away and
                     // would otherwise miss the waypoint and pan the map (found by MapPointerTest).
@@ -208,25 +223,35 @@ fun MissionMapView(
         ) {
             if (size.width <= 0f) return@Canvas
             val c = cam()
-            val ctx = MapDrawContext(c, palette, measurer, small, strokes.hairline.toPx(), strokes.regular.toPx(), strokes.bold.toPx())
+            val ctx =
+                MapDrawContext(
+                    c,
+                    palette,
+                    measurer,
+                    text,
+                    strokes.hairline.toPx(),
+                    strokes.regular.toPx(),
+                    spacing.xs.toPx(),
+                    chipRoom.toPx(),
+                )
             ctx.drawBase(this, snapshot)
             snapshot.drones.sortedBy { it.id == selected }.forEach { ctx.drawRoute(this, it, it.id == selected) }
             // Drones named on a warning or critical decision: they must stand out even while their data is fresh.
             val attention =
                 snapshot.decisions
                     .filter { it.severity != Severity.Info }
-                    .flatMap { card -> card.droneIds.map { it to card.severity } }
-                    .groupBy({ it.first }, { it.second })
-                    .mapValues { (_, severities) -> severities.minBy { it.ordinal } }
+                    .flatMap { it.droneIds }
+                    .toSet()
             val selectedDrone = selected?.let(snapshot::drone)
             val rings = selectedDrone?.let { ctx.drawDistanceRings(this, it, snapshot.map) }.orEmpty()
+            val plan = listOfNotNull(plannedReturn?.let { ctx.drawReturn(this, it, snapshot.map) })
             // Selected drone last so its symbol sits on top; its label is placed first so it gets the best spot.
             val drones = snapshot.drones.sortedBy { it.id == selected }
             val droneLabels =
-                drones.mapNotNull { ctx.drawDrone(this, it, it.id == selected, motion[it.id], snapshot.nowMs, attention[it.id]) }
-            val orderedLabels = droneLabels.sortedByDescending { it.emphasis }
-            val overlays = listOfNotNull(controlsBox, legendBox)
-            ctx.placeAndDrawLabels(this, orderedLabels + ctx.staticLabels(this, snapshot) + rings, overlays, spacing.sm.toPx())
+                drones.mapNotNull { ctx.drawDrone(this, it, it.id == selected, motion[it.id], snapshot.nowMs, it.id in attention) }
+            val orderedLabels = (droneLabels + plan).sortedByDescending { it.emphasis }
+            val overlays = listOfNotNull(controlsBox, footerBox)
+            ctx.placeAndDrawLabels(this, orderedLabels + ctx.staticLabels(this, snapshot) + rings, overlays, spacing.xs.toPx())
             draft?.let { ctx.drawDraft(this, it, snapshot.map.geofence) }
         }
         Row(
@@ -245,26 +270,52 @@ fun MissionMapView(
             LlButton("Fit", { camera = null })
         }
         if (size.width > 0f) {
-            MapLegend(
-                pxPerMeter = cam().pxPerMeter,
-                maxBarPx = size.width / 4,
-                selected = selected?.let(snapshot::drone),
-                pointer = hover?.let { cam().toWorld(it.x, it.y, size.width, size.height) },
-                modifier =
+            // The canvas is one picture to a screen reader, so every drone also gets its own node where it is drawn. Pointer
+            // input stays with the canvas: these carry semantics only.
+            snapshot.drones.forEach { d ->
+                val at = d.position.bestValue?.let { cam().toScreen(it, size.width, size.height) } ?: return@forEach
+                if (at.first !in 0f..size.width || at.second !in 0f..size.height) return@forEach
+                Box(
                     Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(spacing.sm)
-                        .onGloballyPositioned { legendBox = it.boundsInParent().toLabelBox() },
-            )
+                        .offset { IntOffset((at.first - target.toPx() / 2).roundToInt(), (at.second - target.toPx() / 2).roundToInt()) }
+                        .size(target)
+                        .testTag("map-symbol-${d.id.number}")
+                        .semantics {
+                            contentDescription = droneDescription(d, snapshot.nowMs)
+                            this.selected = d.id == selected
+                            onClick(label = "Select") {
+                                onSelect(d.id)
+                                true
+                            }
+                        },
+                )
+            }
+            Row(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.lg, vertical = spacing.sm)
+                    .onGloballyPositioned { footerBox = it.boundsInParent().toLabelBox() },
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                MapFooter(
+                    pxPerMeter = cam().pxPerMeter,
+                    maxBarPx = size.width / 4,
+                    selected = selected?.let(snapshot::drone),
+                    pointer = hover?.let { cam().toWorld(it.x, it.y, size.width, size.height) },
+                )
+                Spacer(Modifier.weight(1f))
+                NorthArrow()
+            }
         }
     }
 }
 
 private fun Rect.toLabelBox() = LabelBox(left, top, width, height)
 
-/** Scale bar, what the velocity line means, and where things are: the selected drone, and the pointer when hovering. */
+/** Scale bar, coordinates (the pointer's while hovering, else the selected drone's), and what the line ahead means. */
 @Composable
-private fun MapLegend(
+private fun MapFooter(
     pxPerMeter: Double,
     maxBarPx: Float,
     selected: DroneView?,
@@ -274,43 +325,59 @@ private fun MapLegend(
     val palette = LinkLost.palette
     val meters = listOf(100.0, 250.0, 500.0, 1_000.0, 2_000.0).lastOrNull { it * pxPerMeter <= maxBarPx } ?: 100.0
     val barDp = with(LocalDensity.current) { (meters * pxPerMeter).toFloat().toDp() }
-    Column(
-        modifier
-            .background(palette.elevated, RoundedCornerShape(LinkLost.radii.sm))
-            .styledOutline(palette.line, LinkLost.strokes.hairline, LinkLost.radii.sm, LineStyle.Solid)
-            .padding(horizontal = LinkLost.spacing.sm, vertical = LinkLost.spacing.xs)
-            .testTag("map-legend"),
-        verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
+    val (value, unit) = distanceParts(meters)
+    Row(
+        modifier.background(palette.map).testTag("map-legend"),
+        horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.lg),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm)) {
-            val ink = palette.text
+        Column(verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
+            Reading(Measure(value, unit), small = true)
             Canvas(Modifier.width(barDp).height(LinkLost.spacing.sm).testTag("scale-bar")) {
-                val w = LinkLost.strokes.regular.toPx()
-                drawLine(ink, Offset(0f, size.height), Offset(size.width, size.height), w)
-                drawLine(ink, Offset(w / 2, 0f), Offset(w / 2, size.height), w)
-                drawLine(ink, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
+                val w = LinkLost.strokes.hairline.toPx()
+                drawLine(palette.text, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), w)
+                drawLine(palette.text, Offset(w / 2, 0f), Offset(w / 2, size.height), w)
+                drawLine(palette.text, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
             }
-            LlText(if (meters >= 1_000) "${(meters / 1_000).toInt()} km" else "${meters.toInt()} m", role = TextRole.Small)
         }
-        LlText("Line ahead of a drone: next ${MotionTracker.VECTOR_SECONDS} s", role = TextRole.Small, tone = Tone.Muted)
-        if (selected != null) {
-            val p = selected.position
-            val at = p.bestValue
-            val approx = if (p is Epistemic.Extrapolated) "≈ " else ""
-            LlText(
-                "${selected.id.number} ${selected.callsign}  " + (at?.let { "$approx${coordinates(it)}" } ?: "position unknown"),
-                role = TextRole.Small,
-                tone = if (p.kind == EpistemicKind.Verified) Tone.Text else p.kind.style().tone,
-                modifier = Modifier.testTag("readout-selected"),
-            )
+        Column {
+            LlText("Line ahead: next ${MotionTracker.VECTOR_SECONDS} s", role = TextRole.Small, tone = Tone.Muted, maxLines = 1)
+            if (pointer != null) {
+                LlText(
+                    "Pointer ${coordinates(pointer)}",
+                    role = TextRole.ValueSmall,
+                    tone = Tone.Muted,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("readout-pointer"),
+                )
+            } else if (selected != null) {
+                val approx = if (selected.position is Epistemic.Verified) "" else "≈ "
+                LlText(
+                    "D${selected.id.number} " + (selected.position.bestValue?.let { approx + coordinates(it) } ?: "position unknown"),
+                    role = TextRole.ValueSmall,
+                    tone = Tone.Muted,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("readout-selected"),
+                )
+            }
         }
-        if (pointer != null) {
-            LlText(
-                "Pointer  ${coordinates(pointer)}",
-                role = TextRole.Small,
-                tone = Tone.Muted,
-                modifier = Modifier.testTag("readout-pointer"),
-            )
+    }
+}
+
+/** North is always up; the arrow says so. */
+@Composable
+private fun NorthArrow(modifier: Modifier = Modifier) {
+    val ink = LinkLost.palette.text
+    Column(modifier.background(LinkLost.palette.map), horizontalAlignment = Alignment.CenterHorizontally) {
+        LlText("N", role = TextRole.Label)
+        Canvas(Modifier.width(LinkLost.spacing.md).height(LinkLost.spacing.lg)) {
+            val arrow = Path()
+            arrow.moveTo(size.width / 2, 0f)
+            arrow.lineTo(size.width, size.height)
+            arrow.lineTo(size.width / 2, size.height * 0.75f)
+            arrow.lineTo(0f, size.height)
+            arrow.close()
+            drawPath(arrow, ink)
         }
     }
 }
@@ -318,51 +385,66 @@ private fun MapLegend(
 /** "E 1445 · N 762 m": metres east and north of the map origin, the same frame as the telemetry table. */
 fun coordinates(v: Vec2): String = "E ${v.x.roundToInt()} · N ${v.y.roundToInt()} m"
 
-private fun mapDescription(
-    s: ConsoleSnapshot,
-    selected: DroneId?,
-): String =
-    "Mission map. " +
-        s.drones.joinToString(". ") { d ->
-            val k = d.position.kind
-            val age = d.position.ageMs(s.nowMs)?.let { ", last seen ${formatMmSs(it)} ago" } ?: ""
-            val sel = if (d.id == selected) ", selected" else ""
-            "${d.callsign}: ${k.style().label}$age$sel"
-        }
+/** What a screen reader says for one drone on the map: "Drone 2, estimated, error 114 m, last seen 38 s". */
+fun droneDescription(
+    d: DroneView,
+    nowMs: Long,
+): String {
+    val p = d.position
+    return listOfNotNull(
+        "Drone ${d.id.number}",
+        p.kind
+            .style()
+            .word
+            .lowercase(),
+        (p as? Epistemic.Extrapolated)?.let { "error ${it.uncertaintyM.roundToInt()} m" },
+        p.ageMs(nowMs)?.let { "last seen ${it / 1_000} s" } ?: "never seen",
+    ).joinToString()
+}
+
+/** A run of text in one style inside a map label. */
+private data class Run(
+    val text: String,
+    val style: TextStyle,
+    val tone: Tone,
+)
 
 /** A label to place: drone labels first (by [emphasis]), then static map features and ring distances. */
 private class MapLabel(
-    val text: String,
-    val tone: Tone,
+    /** First line; for a drone, its name. */
+    val title: Run,
     val anchor: Offset,
     val gap: Float,
+    /** Trust chip after the name; a verified drone needs none, its value says how fresh it is. */
+    val chip: StateStyle? = null,
+    /** Second line, e.g. "±114" and "m". */
+    val detail: List<Run> = emptyList(),
     /** What the anchor's own drawing occupies (symbol, velocity line); no label may cover it. */
-    val keepClear: List<LabelBox>,
+    val keepClear: List<LabelBox> = emptyList(),
     val emphasis: Int = 0,
     val selected: Boolean = false,
-    /** Static features and ring distances are plain text; drone labels get a box. */
-    val boxed: Boolean = true,
+    /** Sits on its anchor if it can: ring distances belong on the ring. */
+    val centered: Boolean = false,
 )
 
 private class MapDrawContext(
     val cam: Camera,
     val palette: Palette,
     val measurer: TextMeasurer,
-    val labelStyle: TextStyle,
+    val text: TextStyles,
     val hairline: Float,
     val regular: Float,
-    val bold: Float,
+    val pad: Float,
+    /** Narrowest map, in pixels, on which every label still carries its trust chip. */
+    val chipRoom: Float,
 ) {
-    /** Symbol half-size: the drone dart is about 2.6 x this long. */
-    val r = regular * 5
-
     fun DrawScope.screen(v: Vec2): Offset = cam.toScreen(v, size.width, size.height).let { Offset(it.first, it.second) }
 
     fun drawBase(
         scope: DrawScope,
         s: ConsoleSnapshot,
     ) = with(scope) {
-        drawRect(palette.bg)
+        drawRect(palette.map)
         val map = s.map
         // Grid (decorative)
         var gx = 0.0
@@ -379,19 +461,16 @@ private class MapDrawContext(
         map.contours.forEach { contour ->
             contour.segments.forEach { (a, b) -> drawLine(palette.contour, screen(a), screen(b), hairline) }
         }
-        // Geofence
+        // Geofence: a limit to stay inside, so it has the warning colour, not the colour of a lost drone.
         val fence = Path()
         map.geofence.forEachIndexed { i, v ->
             val p = screen(v)
             if (i == 0) fence.moveTo(p.x, p.y) else fence.lineTo(p.x, p.y)
         }
         fence.close()
-        // A boundary, not an alarm: hairline dashes, so it never out-shouts a drone with a problem.
-        drawPath(fence, palette.danger, style = Stroke(hairline, pathEffect = LineStyle.Dashed.pathEffect(density)))
-        // Home
-        val home = screen(map.home)
-        val h = bold * 3
-        drawRect(palette.muted, Offset(home.x - h, home.y - h), Size(h * 2, h * 2), style = Stroke(regular))
+        val dashes = PathEffect.dashPathEffect(floatArrayOf(8 * density, 6 * density))
+        drawPath(fence, palette.warn, style = Stroke(hairline, pathEffect = dashes))
+        drawHome(screen(map.home), palette)
     }
 
     /** "Home" and "Geofence" go through the same placement as drone labels, so they never touch each other or a drone. */
@@ -400,37 +479,42 @@ private class MapDrawContext(
         s: ConsoleSnapshot,
     ): List<MapLabel> =
         with(scope) {
-            val home = screen(s.map.home)
-            val h = bold * 3
+            val home = homeBounds(screen(s.map.home))
             // Anchor the fence label on its top-left corner: away from Home, which sits low on the map.
             val corner =
                 s.map.geofence
                     .map { screen(it) }
                     .minBy { it.x + it.y }
             listOf(
-                MapLabel("Home", Tone.Muted, home, h * 2, listOf(LabelBox(home.x - h, home.y - h, h * 2, h * 2)), boxed = false),
-                MapLabel("Geofence", Tone.Danger, corner, regular * 2, emptyList(), boxed = false),
+                MapLabel(Run("Home", text.small, Tone.Accent), home.center, home.width / 2 + pad, keepClear = listOf(home.toLabelBox())),
+                MapLabel(Run("Geofence", text.small, Tone.Warn), corner, pad * 2),
             )
         }
 
-    /**
-     * The planned route. Only the selected drone's route shows its waypoints and the next one; the others are a
-     * faint dotted loop, so four routes never compete with the drones themselves.
-     */
+    /** The planned route: dashed loop with square waypoints. The selected drone's is stronger and marks the next waypoint. */
     fun drawRoute(
         scope: DrawScope,
         d: DroneView,
         selected: Boolean,
     ) = with(scope) {
         val next = d.nextWaypoint.bestValue
+        val ink = if (selected) palette.muted else palette.muted.copy(alpha = 0.5f)
+        val half = 4 * density
         d.route.indices.forEach { i ->
             val a = screen(d.route[i])
             val b = screen(d.route[(i + 1) % d.route.size])
-            drawLine(if (selected) palette.muted else palette.line, a, b, hairline, pathEffect = LineStyle.Dotted.pathEffect(density))
-            if (selected) {
-                val isNext = i == next && d.position.kind != EpistemicKind.Lost
-                drawCircle(if (isNext) palette.accent else palette.muted, regular * 2, a, style = Stroke(if (isNext) bold else hairline))
-            }
+            drawLine(ink, a, b, hairline, pathEffect = LineStyle.Dashed.pathEffect(density))
+        }
+        d.route.forEachIndexed { i, w ->
+            val isNext = selected && i == next && d.position.kind != EpistemicKind.Lost
+            val corner = screen(w) - Offset(half, half)
+            drawRect(palette.map, corner, Size(half * 2, half * 2))
+            drawRect(
+                if (isNext) palette.accent else ink,
+                corner,
+                Size(half * 2, half * 2),
+                style = Stroke(if (isNext) regular else hairline),
+            )
         }
     }
 
@@ -446,211 +530,192 @@ private class MapDrawContext(
             val room = min(min(size.width, size.height).toDouble(), min(map.widthM, map.heightM) * cam.pxPerMeter) * 0.3
             val step = RING_STEPS.lastOrNull { 3 * it * cam.pxPerMeter <= room } ?: RING_STEPS.first()
             (1..3).map { k ->
-                val meters = step * k
-                val px = (meters * cam.pxPerMeter).toFloat()
+                val px = (step * k * cam.pxPerMeter).toFloat()
                 drawCircle(palette.line, px, p, style = Stroke(hairline))
-                val text = if (meters >= 1_000) "${trimZero(meters / 1_000)} km" else "${meters.toInt()} m"
-                MapLabel(text, Tone.Muted, p + Offset(0f, -px), hairline * 2, emptyList(), boxed = false)
+                val (value, unit) = distanceParts(step * k)
+                MapLabel(Run("$value $unit", text.valueSmall, Tone.Muted), p + Offset(0f, px), pad, centered = true)
             }
         }
 
-    private fun trimZero(v: Double): String = if (v == v.toInt().toDouble()) v.toInt().toString() else v.toString()
+    /** A return that is armed but not sent: dotted, in the action colour, with its length. */
+    fun drawReturn(
+        scope: DrawScope,
+        plan: ReturnPlan,
+        map: MissionMap,
+    ): MapLabel =
+        with(scope) {
+            val from = screen(plan.from)
+            val home = screen(map.home)
+            drawLine(palette.accent, from, home, regular, pathEffect = LineStyle.Dotted.pathEffect(density))
+            val (value, unit) = distanceParts(plan.distanceM)
+            MapLabel(
+                Run("Return home", text.bodyStrong, Tone.Text),
+                (from + home) / 2f,
+                pad * 2,
+                detail = listOf(Run(value, text.valueSmall, Tone.Text), Run(unit, text.valueSmall, Tone.Muted)),
+                emphasis = 1,
+            )
+        }
 
-    /**
-     * One drone: uncertainty ring, velocity line, then the symbol. Shape and line carry the trust state on their own:
-     * verified = filled dart, stale = hollow dashed dart, estimated = open chevron with a centre dot and a dotted ring,
-     * lost = sparse circle with a cross and no direction (heading is no longer known).
-     *
-     * Hierarchy: the selected drone and any drone with a problem (not verified, or named on a warning or critical
-     * decision) are full size with a boxed label; a healthy, unselected drone is smaller with a plain muted label.
-     */
+    /** Small boxes along a line, so labels keep off it without keeping off everything around it. */
+    private fun alongLine(
+        from: Offset,
+        to: Offset,
+    ): List<LabelBox> {
+        val steps = ((to - from).getDistance() / pad).toInt().coerceAtLeast(1)
+        return (0..steps).map { from + (to - from) * (it.toFloat() / steps) }.map {
+            LabelBox(
+                it.x - regular,
+                it.y - regular,
+                regular * 2,
+                regular * 2,
+            )
+        }
+    }
+
+    /** One drone: error ring to scale, where it was last known to be, its course, then the symbol. Returns its label. */
     fun drawDrone(
         scope: DrawScope,
         d: DroneView,
         selected: Boolean,
         motion: Motion?,
         nowMs: Long,
-        attention: Severity?,
+        needsDecision: Boolean,
     ): MapLabel? =
         with(scope) {
             val pos = d.position.bestValue ?: return@with null
             val kind = d.position.kind
             val style = kind.style()
             val tone = palette.color(style.tone)
-            val effect = style.line.pathEffect(density)
             val p = screen(pos)
-            val problem = kind != EpistemicKind.Verified || attention != null
-            val prominent = selected || problem
-            val scale = if (prominent) 1f else 0.8f
+            val symbol = uavBounds(p)
 
-            // Selection halo first, so the uncertainty ring stays visible on top of it.
-            if (selected) {
-                drawCircle(palette.selected, r * 2.4f, p)
-                drawCircle(palette.accent, r * 2.4f, p, style = Stroke(bold))
-            }
-
-            // Uncertainty ring: radius in metres, drawn to scale.
             val position = d.position
+            var reach = symbol.width / 2
+            val estimateClear = mutableListOf<LabelBox>()
             if (position is Epistemic.Extrapolated) {
+                // Radius in metres, drawn to scale: the drone is somewhere in here.
                 val ringPx = (position.uncertaintyM * cam.pxPerMeter).toFloat()
-                drawCircle(palette.wash(style.tone), ringPx, p)
-                drawCircle(tone, ringPx, p, style = Stroke(regular, pathEffect = effect))
+                reach = maxOf(reach, ringPx)
+                drawCircle(palette.estimatedTint, ringPx, p)
+                drawCircle(tone, ringPx, p, style = Stroke(hairline, pathEffect = LineStyle.Dotted.pathEffect(density)))
+                motion?.lastFix?.let { fix ->
+                    val at = screen(fix)
+                    drawLine(tone, at, p, hairline, pathEffect = LineStyle.Dashed.pathEffect(density))
+                    drawLastFix(at, palette)
+                    // The jump from known to estimated is the point of the drawing, so no label may hide it.
+                    estimateClear += uavBounds(at).toLabelBox()
+                    estimateClear += alongLine(at, p)
+                }
             }
 
-            val velocity = motion?.velocity?.takeIf { kind != EpistemicKind.Lost && it.length >= STILL_M_PER_S }
+            // Only a verified drone gets a line ahead: an estimate already has its velocity built in.
+            val velocity = motion?.velocity?.takeIf { kind == EpistemicKind.Verified && it.length >= STILL_M_PER_S }
             val lineClear =
                 if (velocity == null) {
                     emptyList()
                 } else {
-                    val lenPx = (velocity.length * MotionTracker.VECTOR_SECONDS * cam.pxPerMeter).toFloat()
-                    val a = headingOf(velocity) * PI / 180
-                    val dir = Offset(sin(a).toFloat(), -cos(a).toFloat())
-                    val start = p + dir * (r * 1.7f)
-                    val end = p + dir * (r * 1.7f + lenPx)
-                    drawLine(tone, start, end, regular, pathEffect = effect)
-                    drawCircle(tone, regular * 1.2f, end)
-                    // Labels must not sit on the line: keep small boxes along it clear.
-                    generateSequence(0f) { it + r }
-                        .takeWhile { it <= lenPx }
-                        .map { t -> start + dir * t }
-                        .map { q -> LabelBox(q.x - regular * 2, q.y - regular * 2, regular * 4, regular * 4) }
-                        .toList()
+                    val end =
+                        p + Offset(velocity.x.toFloat(), -velocity.y.toFloat()) * (MotionTracker.VECTOR_SECONDS * cam.pxPerMeter).toFloat()
+                    drawLine(tone, p, end, regular)
+                    alongLine(p, end)
                 }
+            drawUav(p, kind, palette)
 
-            val headingDeg = d.headingDeg.bestValue ?: velocity?.let(::headingOf)
-            when {
-                kind == EpistemicKind.Lost || headingDeg == null -> {
-                    drawCircle(palette.bg, r, p)
-                    drawCircle(tone, r, p, style = Stroke(regular, pathEffect = effect))
-                    val x = r * 0.55f
-                    drawLine(tone, p + Offset(-x, -x), p + Offset(x, x), regular)
-                    drawLine(tone, p + Offset(x, -x), p + Offset(-x, x), regular)
-                }
-                kind == EpistemicKind.Extrapolated -> {
-                    // Solid stroke: a dotted 16 px chevron reads as noise. The open shape is the cue; the ring and
-                    // the velocity line around it carry the dotted line style.
-                    drawPath(chevron(p, headingDeg, scale), tone, style = Stroke(regular))
-                    drawCircle(tone, regular * 1.3f, p)
-                }
-                kind == EpistemicKind.Stale -> {
-                    val dart = dart(p, headingDeg, scale)
-                    drawPath(dart, palette.bg)
-                    drawPath(dart, tone, style = Stroke(regular, pathEffect = effect))
-                }
-                else -> {
-                    val dart = dart(p, headingDeg, scale)
-                    drawPath(dart, tone)
-                    drawPath(dart, palette.bg, style = Stroke(hairline))
-                }
-            }
-
-            val age = d.position.ageMs(nowMs)
-            val stateText =
+            val measure = trustMeasure(position, nowMs)
+            val detail =
                 when {
-                    // Short on the map (the roster and panel carry the full state); never colour alone.
-                    position is Epistemic.Extrapolated -> "±${position.uncertaintyM.toInt()} m"
-                    // A healthy-looking drone that a decision names: say so in words, not only with a coloured box.
-                    kind == EpistemicKind.Verified && attention != null -> "needs decision"
-                    kind == EpistemicKind.Verified || age == null -> null
-                    else -> "${style.label} ${formatMmSs(age)}"
-                }
-            val reach = r * 2.4f
-            val labelTone =
-                when {
-                    !prominent -> Tone.Muted
-                    kind == EpistemicKind.Verified && attention != null -> if (attention == Severity.Critical) Tone.Danger else Tone.Warn
-                    else -> style.tone
+                    // A healthy-looking drone that a decision names: say so in words.
+                    kind == EpistemicKind.Verified && needsDecision -> listOf(Run("needs decision", text.small, Tone.Warn))
+                    kind == EpistemicKind.Stale || kind == EpistemicKind.Lost ->
+                        listOf(Run("Last seen", text.small, Tone.Muted), Run(measure.value, text.valueSmall, Tone.Text))
+                    else -> listOf(Run(measure.value, text.valueSmall, Tone.Text), Run(measure.unit, text.valueSmall, Tone.Muted))
                 }
             MapLabel(
-                text = listOfNotNull("${d.id.number} ${d.callsign}", stateText).joinToString(" · "),
-                tone = labelTone,
-                anchor = p,
-                gap = reach * 1.1f,
-                keepClear = listOf(LabelBox(p.x - reach, p.y - reach, reach * 2, reach * 2)) + lineClear,
+                title = Run("D${d.id.number}", text.bodyStrong, Tone.Text),
+                anchor = symbol.center,
+                gap = reach + pad,
+                // On a phone-sized map four chips would cover the routes: the symbol, the reading and the fleet list carry the state.
+                chip = style.takeIf { kind != EpistemicKind.Verified && (selected || size.width >= chipRoom) },
+                detail = detail,
+                keepClear = listOf(symbol.toLabelBox()) + lineClear + estimateClear,
                 emphasis =
                     when {
-                        selected -> 2
-                        problem -> 1
+                        selected -> 3
+                        kind != EpistemicKind.Verified || needsDecision -> 2
                         else -> 0
                     },
                 selected = selected,
-                boxed = prominent,
             )
         }
 
-    /** Closed arrowhead pointing along [headingDeg] (0 = north, clockwise), with a notch at the back. */
-    private fun dart(
-        p: Offset,
-        headingDeg: Double,
-        scale: Float,
-    ): Path = shape(p, headingDeg, scale, listOf(0f to -1.6f, 1f to 1f, 0f to 0.55f, -1f to 1f), close = true)
+    /** A measured label: what to draw and how big it is. */
+    private class Laid(
+        val title: TextLayoutResult,
+        val chip: TextLayoutResult?,
+        val detail: List<TextLayoutResult>,
+        val size: Size,
+    )
 
-    /** Open V: the direction is a guess, so the shape is literally not closed. */
-    private fun chevron(
-        p: Offset,
-        headingDeg: Double,
-        scale: Float,
-    ): Path = shape(p, headingDeg, scale, listOf(-1f to 1f, 0f to -1.6f, 1f to 1f), close = false)
+    private fun measure(r: Run) = measurer.measure(r.text, r.style.copy(color = palette.color(r.tone)))
 
-    private fun shape(
-        p: Offset,
-        headingDeg: Double,
-        scale: Float,
-        points: List<Pair<Float, Float>>,
-        close: Boolean,
-    ): Path {
-        val size = r * scale
-        val a = headingDeg * PI / 180
-        val c = cos(a).toFloat()
-        val s = sin(a).toFloat()
-        val path = Path()
-        points.forEachIndexed { i, (x, y) ->
-            val px = p.x + (x * c - y * s) * size
-            val py = p.y + (x * s + y * c) * size
-            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-        }
-        if (close) path.close()
-        return path
+    private fun DrawScope.lay(l: MapLabel): Laid {
+        val title = measure(l.title)
+        val chip = l.chip?.let { measure(Run(it.word.uppercase(), text.label, it.tone)) }
+        val detail = l.detail.map(::measure)
+        val chipSize = chip?.let { chipSize(it) } ?: Size.Zero
+        val first = title.size.width + if (chip == null) 0f else pad * 2 + chipSize.width
+        val second = detail.sumOf { it.size.width } + pad * (detail.size - 1).coerceAtLeast(0)
+        val height = maxOf(title.size.height.toFloat(), chipSize.height) + (detail.maxOfOrNull { it.size.height } ?: 0)
+        return Laid(title, chip, detail, Size(maxOf(first, second) + pad * 2, height + pad * 2))
     }
 
-    /** Places every label in one pass so none overlaps another label, a symbol, the zoom controls or the legend. */
+    /** Places every label in one pass so none overlaps another label, a symbol, the zoom controls or the footer. */
     fun placeAndDrawLabels(
         scope: DrawScope,
         labels: List<MapLabel>,
         overlays: List<LabelBox>,
         margin: Float,
     ) = with(scope) {
-        val pad = hairline * 3
-        val layouts =
-            labels.map { l ->
-                val weight = if (l.selected) FontWeight.SemiBold else null
-                measurer.measure(l.text, labelStyle.copy(color = palette.color(l.tone), fontWeight = weight))
-            }
+        val laid = labels.map { lay(it) }
         val requests =
-            labels.zip(layouts).map { (l, t) ->
-                LabelRequest(l.anchor.x, l.anchor.y, t.size.width + pad * 2, t.size.height + pad * 2, gap = l.gap)
-            }
+            labels.zip(laid).map { (l, t) -> LabelRequest(l.anchor.x, l.anchor.y, t.size.width, t.size.height, l.gap, l.centered) }
         val boxes = placeLabels(requests, size.width, size.height, obstacles = overlays + labels.flatMap { it.keepClear }, margin)
-        labels.indices.forEach { i ->
-            val b = boxes[i]
-            val l = labels[i]
-            if (l.boxed) {
-                // A label pushed away from its drone gets a thin leader line, so it is never ambiguous whose it is.
-                val near = Offset(l.anchor.x.coerceIn(b.left, b.right), l.anchor.y.coerceIn(b.top, b.bottom))
-                val dist = (near - l.anchor).getDistance()
-                if (dist > l.gap * 1.25f) {
-                    // Start at the edge of the symbol's clear zone, never across the symbol itself.
-                    val start = l.anchor + (near - l.anchor) * (l.gap / 1.1f / dist)
-                    drawLine(palette.color(l.tone), start, near, hairline)
-                }
-                drawRect(palette.elevated, Offset(b.left, b.top), Size(b.width, b.height))
-                val outline = if (l.selected) palette.accent else palette.color(l.tone)
-                drawRect(outline, Offset(b.left, b.top), Size(b.width, b.height), style = Stroke(if (l.selected) regular else hairline))
-            } else {
-                // Plain labels get the map background behind them, so a fence or ring line never runs through the text.
-                drawRect(palette.bg, Offset(b.left, b.top), Size(b.width, b.height))
-            }
-            drawText(layouts[i], topLeft = Offset(b.left + pad, b.top + pad))
+        labels.indices.forEach { i -> drawLabel(labels[i], laid[i], boxes[i]) }
+    }
+
+    private fun DrawScope.drawLabel(
+        l: MapLabel,
+        t: Laid,
+        b: LabelBox,
+    ) {
+        // A label pushed away from its anchor gets a thin leader line, so it is never ambiguous whose it is.
+        val near = Offset(l.anchor.x.coerceIn(b.left, b.right), l.anchor.y.coerceIn(b.top, b.bottom))
+        val distance = (near - l.anchor).getDistance()
+        if (!l.centered && distance > l.gap * 1.5f) {
+            drawLine(palette.muted, l.anchor + (near - l.anchor) * (l.gap / distance), near, hairline)
+        }
+        // The map colour behind the text, so a fence or ring line never runs through it.
+        val fill = if (l.selected) palette.selected else palette.map
+        drawRect(fill, Offset(b.left, b.top), t.size)
+        if (l.selected) drawRect(palette.accent, Offset(b.left, b.top), t.size, style = Stroke(hairline))
+        val chipSize = t.chip?.let { chipSize(it) } ?: Size.Zero
+        val firstHeight =
+            maxOf(
+                t.title.size.height
+                    .toFloat(),
+                chipSize.height,
+            )
+        val x = b.left + pad
+        val y = b.top + pad
+        drawText(t.title, topLeft = Offset(x, y + (firstHeight - t.title.size.height) / 2))
+        if (l.chip != null && t.chip != null) {
+            drawChip(l.chip, t.chip, Offset(x + t.title.size.width + pad * 2, y), palette, fill)
+        }
+        var dx = x
+        t.detail.forEach { run ->
+            drawText(run, topLeft = Offset(dx, y + firstHeight))
+            dx += run.size.width + pad
         }
     }
 
@@ -665,11 +730,26 @@ private class MapDrawContext(
         val outside = draft.outside(geofence).toSet()
         pts.forEachIndexed { i, p ->
             val tone = if (i in outside) Tone.Danger else Tone.Accent
-            val wr = regular * 4
-            drawCircle(palette.bg, wr, p)
-            drawCircle(palette.color(tone), wr, p, style = Stroke(if (i == draft.selected) bold * 2 else regular))
-            val layout = measurer.measure("${i + 1}", labelStyle.copy(color = palette.color(tone)))
-            drawText(layout, topLeft = p + Offset(wr * 1.4f, -wr * 2.4f))
+            val half = 8 * density
+            val corner = p - Offset(half, half)
+            drawRect(if (i == draft.selected) palette.selected else palette.map, corner, Size(half * 2, half * 2))
+            drawRect(
+                palette.color(tone),
+                corner,
+                Size(half * 2, half * 2),
+                style =
+                    Stroke(
+                        if (i ==
+                            draft.selected
+                        ) {
+                            regular * 2
+                        } else {
+                            regular
+                        },
+                    ),
+            )
+            val number = measure(Run("${i + 1}", text.valueSmall, if (i == draft.selected) Tone.Text else tone))
+            drawText(number, topLeft = p - Offset(number.size.width / 2f, number.size.height / 2f))
         }
     }
 }

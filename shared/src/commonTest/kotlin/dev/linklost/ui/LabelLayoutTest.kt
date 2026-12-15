@@ -5,6 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LabelLayoutTest {
+    @Test
+    fun aCenteredLabelSitsOnItsAnchorUnlessThatIsTaken() {
+        val onRing = LabelRequest(100f, 100f, 40f, 20f, gap = 5f, centered = true)
+        assertEquals(LabelBox(80f, 90f, 40f, 20f), placeLabels(listOf(onRing), 400f, 400f).single())
+        val blocked = placeLabels(listOf(onRing), 400f, 400f, obstacles = listOf(LabelBox(90f, 95f, 10f, 10f))).single()
+        assertEquals(LabelBox(105f, 90f, 40f, 20f), blocked)
+    }
+
     private val w = 1_000f
     private val h = 600f
 
