@@ -92,7 +92,7 @@ internal object Scenario {
             gnssJammedSinceMs = null,
             extraLatency = false,
             inFlight = emptyList(),
-            ground = GroundState.EMPTY,
+            ground = GroundState.EMPTY.copy(routes = plans.mapIndexed { i, plan -> DroneId(i + 1) to plan.route }.toMap()),
         )
 }
 

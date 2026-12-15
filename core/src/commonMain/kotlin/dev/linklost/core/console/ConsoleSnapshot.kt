@@ -115,6 +115,12 @@ sealed interface ConsoleAction {
         val kind: CommandKind,
     ) : ConsoleAction
 
+    /** Replaces a drone's route; goes through the normal command lifecycle (queue, send, ack). */
+    data class UploadRoute(
+        val droneId: DroneId,
+        val waypoints: List<Vec2>,
+    ) : ConsoleAction
+
     data class RetryCommand(
         val commandId: String,
     ) : ConsoleAction

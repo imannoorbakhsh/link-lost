@@ -114,6 +114,7 @@ fun LinkLostConsole(
                                 e.key == Key.Two -> KeyInput.Digit(2)
                                 e.key == Key.Three -> KeyInput.Digit(3)
                                 e.key == Key.Four -> KeyInput.Digit(4)
+                                e.key == Key.Delete -> KeyInput.Delete
                                 else -> null
                             }
                         val intent = input?.toIntent(snapshot.drones.size) ?: return@onPreviewKeyEvent false
@@ -142,7 +143,14 @@ fun ConsoleScreen(
             if (ui.chaosOpen) ChaosDrawer(snapshot, onIntent)
             if (narrow) {
                 Column(Modifier.fillMaxSize()) {
-                    MissionMapView(snapshot, ui.selected, { onIntent(UiIntent.Select(it)) }, Modifier.fillMaxWidth().weight(0.55f))
+                    MissionMapView(
+                        snapshot,
+                        ui.selected,
+                        { onIntent(UiIntent.Select(it)) },
+                        Modifier.fillMaxWidth().weight(0.55f),
+                        draft = ui.routeDraft,
+                        onPlan = onIntent,
+                    )
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -167,7 +175,14 @@ fun ConsoleScreen(
                             .padding(LinkLost.density.padding),
                         verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
                     ) { Roster(snapshot, ui, onIntent) }
-                    MissionMapView(snapshot, ui.selected, { onIntent(UiIntent.Select(it)) }, Modifier.weight(1f).fillMaxHeight())
+                    MissionMapView(
+                        snapshot,
+                        ui.selected,
+                        { onIntent(UiIntent.Select(it)) },
+                        Modifier.weight(1f).fillMaxHeight(),
+                        draft = ui.routeDraft,
+                        onPlan = onIntent,
+                    )
                     Column(
                         Modifier
                             .width(LinkLost.layout.sidePanel)
@@ -507,7 +522,7 @@ private fun SelectedDrone(
         if (!s.link.up) {
             LlText("No link: commands queue and expire after 20 s.", role = TextRole.Small, tone = Tone.Warn)
         }
-        CommandKind.entries.forEach { kind ->
+        CommandKind.operatorActions.forEach { kind ->
             val last = s.commands.lastOrNull { it.droneId == d.id && it.kind == kind }?.status
             if (ui.density == DensityMode.Glove) {
                 SlideToCommit(kind.label.lowercase(), { onIntent(UiIntent.IssueNow(kind)) })
@@ -520,7 +535,84 @@ private fun SelectedDrone(
         if (staged != null && staged.droneId == d.id && ui.density == DensityMode.Desktop) {
             StagedConfirm(staged.kind, d.callsign, onIntent)
         }
+        MissionPlan(s, d, ui, onIntent)
     }
+}
+
+/** Plan, review, send: edits stay local until sent; the upload then follows the normal command states. */
+@Composable
+private fun MissionPlan(
+    s: ConsoleSnapshot,
+    d: DroneView,
+    ui: ConsoleUiState,
+    onIntent: (UiIntent) -> Unit,
+) {
+    SectionHeader("Mission plan")
+    val draft = ui.routeDraft?.takeIf { it.droneId == d.id }
+    val lastUpload = s.commands.lastOrNull { it.droneId == d.id && it.kind == CommandKind.UploadRoute }?.status
+    if (lastUpload != null) CommandStatusLine(CommandKind.UploadRoute, lastUpload)
+    if (draft == null) {
+        LlText("${d.route.size} waypoints in the current route.", role = TextRole.Small, tone = Tone.Muted)
+        LlButton("Edit route", { onIntent(UiIntent.PlanStart(d.id, d.route)) }, Modifier.fillMaxWidth().testTag("plan-edit"))
+        return
+    }
+    val fence = s.map.geofence
+    val outside = draft.outside(fence)
+    val km = (draft.loopLengthM / 100).roundToInt() / 10.0
+    LlText("${draft.waypoints.size} waypoints · $km km loop", role = TextRole.BodyStrong, modifier = Modifier.testTag("plan-summary"))
+    if (outside.isNotEmpty()) {
+        LlText(
+            "Outside the geofence: waypoint ${outside.joinToString { "${it + 1}" }}. The drone would refuse this route.",
+            role = TextRole.Small,
+            tone = Tone.Danger,
+            modifier = Modifier.testTag("plan-outside"),
+        )
+    }
+    if (!draft.reviewing) {
+        LlText("Tap the map to add a waypoint. Drag a waypoint to move it.", role = TextRole.Small, tone = Tone.Muted)
+        val sel = draft.selected
+        LlButton(
+            if (sel != null) "Delete waypoint ${sel + 1}" else "Delete waypoint (select one)",
+            { onIntent(UiIntent.PlanDeleteSelected) },
+            Modifier.fillMaxWidth().testTag("plan-delete"),
+            enabled = sel != null,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
+            LlButton(
+                "Review",
+                { onIntent(UiIntent.PlanReview(true)) },
+                emphasis = Emphasis.Primary,
+                enabled = draft.waypoints.isNotEmpty(),
+                modifier = Modifier.testTag("plan-review"),
+            )
+            LlButton("Cancel", { onIntent(UiIntent.PlanCancel) }, modifier = Modifier.testTag("plan-cancel"))
+        }
+        return
+    }
+    // Review: exactly what will be sent.
+    Column(Modifier.fillMaxWidth().testTag("plan-review-list"), verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
+        draft.waypoints.forEachIndexed { i, p ->
+            LlText(
+                "${i + 1}  E ${p.x.roundToInt()} m · N ${p.y.roundToInt()} m" + if (i in outside) "  outside geofence" else "",
+                role = TextRole.Numeric,
+                tone = if (i in outside) Tone.Danger else Tone.Text,
+            )
+        }
+    }
+    if (!s.link.up) LlText("No link: the route will queue and expire after 20 s.", role = TextRole.Small, tone = Tone.Warn)
+    val canSend = draft.canSend(fence)
+    if (ui.density == DensityMode.Glove) {
+        SlideToCommit("send route", { onIntent(UiIntent.PlanSend(fence)) }, enabled = canSend)
+    } else {
+        LlButton(
+            "Send route to ${d.callsign}",
+            { onIntent(UiIntent.PlanSend(fence)) },
+            Modifier.fillMaxWidth().testTag("plan-send"),
+            emphasis = Emphasis.Primary,
+            enabled = canSend,
+        )
+    }
+    LlButton("Back to editing", { onIntent(UiIntent.PlanReview(false)) }, Modifier.fillMaxWidth().testTag("plan-back"))
 }
 
 @Composable

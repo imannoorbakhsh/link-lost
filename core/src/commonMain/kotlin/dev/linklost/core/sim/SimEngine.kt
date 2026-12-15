@@ -14,6 +14,7 @@ import dev.linklost.core.model.DroneMode
 import dev.linklost.core.model.Vec2
 import dev.linklost.core.model.formatMmSs
 import dev.linklost.core.model.headingOf
+import dev.linklost.core.model.isInside
 import kotlin.math.sin
 
 /**
@@ -51,6 +52,7 @@ internal object SimEngine {
     ): World =
         when (action) {
             is ConsoleAction.IssueCommand -> issue(w, action.droneId, action.kind, retryOf = null)
+            is ConsoleAction.UploadRoute -> issue(w, action.droneId, CommandKind.UploadRoute, retryOf = null, route = action.waypoints)
             is ConsoleAction.RetryCommand -> retry(w, action.commandId)
             is ConsoleAction.ResolveDecision -> resolve(w, action.cardId, action.choice)
             ConsoleAction.DropLink ->
@@ -72,9 +74,10 @@ internal object SimEngine {
         droneId: DroneId,
         kind: CommandKind,
         retryOf: String?,
+        route: List<Vec2>? = null,
     ): World {
         val seq = w.ground.nextCommandSeq
-        val command = CommandLifecycle.create("C$seq", droneId, kind, w.nowMs, retryOf)
+        val command = CommandLifecycle.create("C$seq", droneId, kind, w.nowMs, retryOf, route)
         return w.copy(ground = w.ground.copy(commands = w.ground.commands + command, nextCommandSeq = seq + 1))
     }
 
@@ -245,23 +248,36 @@ internal object SimEngine {
         val refusal =
             when {
                 w.nowMs >= command.expiresAtMs -> "Arrived after its 20 s expiry; the drone refused it."
-                command.kind == CommandKind.ResumeRoute && drone.batteryPct < Scenario.LOW_BATTERY_PCT ->
+                (command.kind == CommandKind.ResumeRoute || command.kind == CommandKind.UploadRoute) &&
+                    drone.batteryPct < Scenario.LOW_BATTERY_PCT ->
                     "Refused by the drone: battery is below the 25 % reserve."
+                command.kind == CommandKind.UploadRoute -> routeRefusal(command.route.orEmpty(), w.map.geofence)
                 else -> null
             }
         val reply = CommandReply(w.nowMs + w.latencyMs, command.id, accepted = refusal == null, reason = refusal)
-        val updated = if (refusal == null) execute(drone, command.kind) else drone
+        val updated = if (refusal == null) execute(drone, command) else drone
         return w.copy(drones = w.drones.map { if (it.id == updated.id) updated else it }, inFlight = w.inFlight + reply)
+    }
+
+    /** Drone-side route check: never fly a route that is empty or leaves the geofence. */
+    private fun routeRefusal(
+        route: List<Vec2>,
+        geofence: List<Vec2>,
+    ): String? {
+        if (route.isEmpty()) return "Refused by the drone: the route has no waypoints."
+        val outside = route.indexOfFirst { !it.isInside(geofence) }
+        return if (outside >= 0) "Refused by the drone: waypoint ${outside + 1} is outside the geofence." else null
     }
 
     private fun execute(
         d: DroneTruth,
-        kind: CommandKind,
+        command: Command,
     ): DroneTruth =
-        when (kind) {
+        when (command.kind) {
             CommandKind.HoldPosition -> d.copy(mode = DroneMode.Hold, holdPoint = d.position)
             CommandKind.ResumeRoute -> d.copy(mode = DroneMode.Route, holdPoint = null)
             CommandKind.ReturnHome -> d.copy(mode = DroneMode.ReturnHome, holdPoint = null)
+            CommandKind.UploadRoute -> d.copy(route = command.route.orEmpty(), waypointIndex = 0, mode = DroneMode.Route, holdPoint = null)
         }
 
     private fun receiveReply(
@@ -279,7 +295,10 @@ internal object SimEngine {
                     CommandLifecycle.markFailed(c, w.nowMs, reply.reason ?: "Refused by the drone.")
                 }
             }
-        return w.copy(ground = w.ground.copy(commands = commands))
+        // The ground only believes a new route once the drone has acknowledged it.
+        val acked = commands.firstOrNull { it.id == reply.commandId && it.status == CommandStatus.Acknowledged && it.route != null }
+        val routes = acked?.let { w.ground.routes + (it.droneId to it.route.orEmpty()) } ?: w.ground.routes
+        return w.copy(ground = w.ground.copy(commands = commands, routes = routes))
     }
 
     // ---- decision cards ----

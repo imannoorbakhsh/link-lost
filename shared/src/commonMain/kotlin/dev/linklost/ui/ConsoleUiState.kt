@@ -5,6 +5,7 @@ import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.DecisionCard
 import dev.linklost.core.console.DecisionChoice
 import dev.linklost.core.model.DroneId
+import dev.linklost.core.model.Vec2
 import dev.linklost.designsystem.DensityMode
 import dev.linklost.designsystem.ThemeMode
 
@@ -20,6 +21,8 @@ data class ConsoleUiState(
     val introDismissed: Boolean = false,
     /** Active (or just finished) guided scenario; null when none is shown. */
     val scenario: ScenarioRun? = null,
+    /** Mission planning: a route being edited or reviewed; null when not planning. */
+    val routeDraft: RouteDraft? = null,
 )
 
 data class StagedCommand(
@@ -43,6 +46,38 @@ sealed interface UiIntent {
 
     /** Hides the intro banner, or a finished scenario's banner. */
     data object DismissBanner : UiIntent
+
+    /** Starts editing [route] for [droneId] (a copy; nothing is sent yet). */
+    data class PlanStart(
+        val droneId: DroneId,
+        val route: List<Vec2>,
+    ) : UiIntent
+
+    data class PlanAdd(
+        val point: Vec2,
+    ) : UiIntent
+
+    data class PlanMove(
+        val index: Int,
+        val point: Vec2,
+    ) : UiIntent
+
+    data class PlanSelect(
+        val index: Int?,
+    ) : UiIntent
+
+    data object PlanDeleteSelected : UiIntent
+
+    data class PlanReview(
+        val reviewing: Boolean,
+    ) : UiIntent
+
+    /** Sends the reviewed draft as an UploadRoute command, if every waypoint is inside [geofence]. */
+    data class PlanSend(
+        val geofence: List<Vec2>,
+    ) : UiIntent
+
+    data object PlanCancel : UiIntent
 
     data class Select(
         val id: DroneId,
@@ -88,6 +123,8 @@ sealed interface KeyInput {
     data object ShiftEnter : KeyInput
 
     data object Escape : KeyInput
+
+    data object Delete : KeyInput
 }
 
 fun KeyInput.toIntent(droneCount: Int): UiIntent? =
@@ -96,6 +133,7 @@ fun KeyInput.toIntent(droneCount: Int): UiIntent? =
         KeyInput.Space -> UiIntent.Stage(CommandKind.HoldPosition)
         KeyInput.ShiftEnter -> UiIntent.ConfirmStaged
         KeyInput.Escape -> UiIntent.Cancel
+        KeyInput.Delete -> UiIntent.PlanDeleteSelected
     }
 
 /** Result of a reduction: new UI state plus actions to send to the sim. */
@@ -103,6 +141,10 @@ data class Reduction(
     val state: ConsoleUiState,
     val actions: List<ConsoleAction> = emptyList(),
 )
+
+/** Edits are only possible while editing (not while reviewing). */
+private fun ConsoleUiState.editDraft(edit: (RouteDraft) -> RouteDraft): Reduction =
+    Reduction(routeDraft?.takeUnless { it.reviewing }?.let { copy(routeDraft = edit(it)) } ?: this)
 
 fun ConsoleUiState.reduce(intent: UiIntent): Reduction =
     when (intent) {
@@ -139,4 +181,18 @@ fun ConsoleUiState.reduce(intent: UiIntent): Reduction =
         UiIntent.SkipScenario ->
             if (scenario == null) Reduction(this) else Reduction(copy(scenario = null), listOf(ConsoleAction.ResetChaos))
         UiIntent.DismissBanner -> Reduction(copy(introDismissed = true, scenario = scenario?.takeUnless { it.finished }))
+        is UiIntent.PlanStart ->
+            Reduction(
+                copy(routeDraft = RouteDraft(intent.droneId, intent.route), selected = intent.droneId, staged = null),
+            )
+        is UiIntent.PlanAdd -> editDraft { it.add(intent.point) }
+        is UiIntent.PlanMove -> editDraft { it.move(intent.index, intent.point) }
+        is UiIntent.PlanSelect -> editDraft { it.select(intent.index) }
+        UiIntent.PlanDeleteSelected -> editDraft { it.deleteSelected() }
+        is UiIntent.PlanReview -> Reduction(copy(routeDraft = routeDraft?.copy(reviewing = intent.reviewing, selected = null)))
+        is UiIntent.PlanSend -> {
+            val d = routeDraft?.takeIf { it.reviewing && it.canSend(intent.geofence) } ?: return Reduction(this)
+            Reduction(copy(routeDraft = null), listOf(ConsoleAction.UploadRoute(d.droneId, d.waypoints)))
+        }
+        UiIntent.PlanCancel -> Reduction(copy(routeDraft = null))
     }

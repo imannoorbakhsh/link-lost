@@ -1,6 +1,7 @@
 package dev.linklost.core.command
 
 import dev.linklost.core.model.DroneId
+import dev.linklost.core.model.Vec2
 
 enum class CommandKind(
     val label: String,
@@ -8,6 +9,15 @@ enum class CommandKind(
     HoldPosition("Hold position"),
     ResumeRoute("Resume route"),
     ReturnHome("Return home"),
+
+    /** Replaces the drone's route with [Command.route]; sent from the mission-planning review. */
+    UploadRoute("Send route"),
+    ;
+
+    companion object {
+        /** One-tap actions shown as command buttons. Route upload has its own plan-review-send flow. */
+        val operatorActions: List<CommandKind> = listOf(HoldPosition, ResumeRoute, ReturnHome)
+    }
 }
 
 enum class CommandStatus {
@@ -35,6 +45,8 @@ data class Command(
     val resolvedAtMs: Long? = null,
     val failureReason: String? = null,
     val retryOf: String? = null,
+    /** Waypoints for [CommandKind.UploadRoute]; null for every other kind. */
+    val route: List<Vec2>? = null,
 ) {
     /** After this moment the command must never be executed, however late it arrives. */
     val expiresAtMs: Long get() = createdAtMs + CommandLifecycle.QUEUE_EXPIRY_MS
@@ -72,7 +84,11 @@ object CommandLifecycle {
         kind: CommandKind,
         nowMs: Long,
         retryOf: String? = null,
-    ): Command = Command(id, droneId, kind, nowMs, CommandStatus.Queued, retryOf = retryOf)
+        route: List<Vec2>? = null,
+    ): Command {
+        require((kind == CommandKind.UploadRoute) == (route != null)) { "A route payload goes with UploadRoute and nothing else" }
+        return Command(id, droneId, kind, nowMs, CommandStatus.Queued, retryOf = retryOf, route = route)
+    }
 
     fun markSent(
         command: Command,
@@ -120,7 +136,7 @@ object CommandLifecycle {
         nowMs: Long,
     ): Command {
         check(canRetry(command)) { "Only Failed or TimedOut commands can be retried, not ${command.status}" }
-        return create(newId, command.droneId, command.kind, nowMs, retryOf = command.id)
+        return create(newId, command.droneId, command.kind, nowMs, retryOf = command.id, route = command.route)
     }
 
     private fun transition(

@@ -74,7 +74,7 @@ class ConsoleSimulation(
                         batteryPct = EpistemicPolicy.classify(p?.batteryPct, at, w.nowMs),
                         mode = EpistemicPolicy.classify(p?.mode, at, w.nowMs),
                         gnssFix = EpistemicPolicy.classify(p?.gnssFix, at, w.nowMs),
-                        route = d.route,
+                        route = w.ground.routes[d.id].orEmpty(),
                         nextWaypoint = EpistemicPolicy.classify(p?.waypointIndex, at, w.nowMs),
                         lastReceivedAtMs = w.ground.receivedAtMs[d.id],
                     )

@@ -124,3 +124,15 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   Launch, the guided scenario by tap, scrolling, and a per-drone action on the grouped card (Kestrel → Holding) all worked, with no crash entries.
   Screens are in `docs/android/`.
 - CI has an `android-build` job. It has **not** run on GitHub yet.
+
+### Mission planning
+
+- What existed before: fixed scenario routes, no editing, three one-tap commands. The console also read routes from ground *truth*,
+  which would have shown an unconfirmed route change. Fixed: the ground keeps `routes`, updated only by an **acknowledged** upload.
+- Flow: *Edit route* copies the current route into a local draft. Tap the map to add a waypoint, drag one to move it, select and
+  *Delete waypoint* (or the Delete key). *Review* lists exactly what will be sent and blocks it if a waypoint is outside the geofence.
+  *Send route* (slide-to-commit in glove mode) issues one `UploadRoute` command.
+- That command uses the same lifecycle as the others: Queued without link, Sent, then Acknowledged / Failed / TimedOut, with 20 s expiry
+  and Retry carrying the waypoints. The drone also refuses an empty or out-of-geofence route and, like Resume, any route below the battery reserve.
+- Not built (cut for time): inserting a waypoint between two others (adds append to the end), undo, and an editing map test with real pointer drags.
+  The map gestures call pure functions (`RouteDraft`, `nearestWithin`), which are unit tested.

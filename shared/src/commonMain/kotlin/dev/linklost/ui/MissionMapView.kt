@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,8 @@ fun MissionMapView(
     selected: DroneId?,
     onSelect: (DroneId) -> Unit,
     modifier: Modifier = Modifier,
+    draft: RouteDraft? = null,
+    onPlan: (UiIntent) -> Unit = {},
 ) {
     val palette = LinkLost.palette
     val small = LinkLost.text.small
@@ -74,8 +77,20 @@ fun MissionMapView(
     var size by remember { mutableStateOf(Size.Zero) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     val map = snapshot.map
+    // Gesture handlers outlive recompositions: read the latest values, never a captured snapshot.
+    val latestSnapshot by rememberUpdatedState(snapshot)
+    val latestDraft by rememberUpdatedState(draft)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnPlan by rememberUpdatedState(onPlan)
 
-    fun cam(): Camera = camera ?: Camera.fit(map.widthM, map.heightM, size.width, size.height).also { camera = it }
+    // Pure read: the fitted camera is derived, not written, so drawing never mutates state.
+    fun cam(): Camera = camera ?: Camera.fit(map.widthM, map.heightM, size.width, size.height)
+
+    fun draftHit(
+        x: Float,
+        y: Float,
+        radius: Float,
+    ): Int? = latestDraft?.let { d -> nearestWithin(d.waypoints.map { cam().toScreen(it, size.width, size.height) }, x, y, radius) }
 
     Box(modifier) {
         Canvas(
@@ -86,16 +101,46 @@ fun MissionMapView(
                     size = Size(it.width.toFloat(), it.height.toFloat())
                     camera = null
                 }.semantics { contentDescription = mapDescription(snapshot) }
-                .pointerInput(Unit) { detectDragGestures { _, d -> camera = cam().panBy(d.x, d.y) } }
-                .pointerInput(snapshot.drones.size) {
+                .pointerInput(Unit) {
+                    var dragging: Int? = null
+                    detectDragGestures(
+                        onDragStart = { start ->
+                            dragging = latestDraft?.takeUnless { it.reviewing }?.let { draftHit(start.x, start.y, target.toPx() / 2) }
+                            dragging?.let { latestOnPlan(UiIntent.PlanSelect(it)) }
+                        },
+                        onDragEnd = { dragging = null },
+                        onDragCancel = { dragging = null },
+                    ) { change, d ->
+                        val i = dragging
+                        if (i != null) {
+                            latestOnPlan(UiIntent.PlanMove(i, cam().toWorld(change.position.x, change.position.y, size.width, size.height)))
+                        } else {
+                            camera = cam().panBy(d.x, d.y)
+                        }
+                    }
+                }.pointerInput(Unit) {
                     detectTapGestures { tap ->
                         val c = cam()
                         val hitPx = target.toPx() / 2
-                        snapshot.drones
+                        val editing = latestDraft?.takeUnless { it.reviewing }
+                        if (editing != null) {
+                            val hit = draftHit(tap.x, tap.y, hitPx)
+                            latestOnPlan(
+                                if (hit !=
+                                    null
+                                ) {
+                                    UiIntent.PlanSelect(hit)
+                                } else {
+                                    UiIntent.PlanAdd(c.toWorld(tap.x, tap.y, size.width, size.height))
+                                },
+                            )
+                            return@detectTapGestures
+                        }
+                        latestSnapshot.drones
                             .mapNotNull { d -> d.position.bestValue?.let { d to c.toScreen(it, size.width, size.height) } }
                             .minByOrNull { (_, p) -> hypot(p.first - tap.x, p.second - tap.y) }
                             ?.takeIf { (_, p) -> hypot(p.first - tap.x, p.second - tap.y) <= hitPx }
-                            ?.let { (d, _) -> onSelect(d.id) }
+                            ?.let { (d, _) -> latestOnSelect(d.id) }
                     }
                 }.pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -121,6 +166,7 @@ fun MissionMapView(
                     .sortedByDescending { it.id == selected }
                     .mapNotNull { ctx.drawDrone(this, it, it.id == selected, snapshot.nowMs) }
             ctx.drawDroneLabels(this, labels)
+            draft?.let { ctx.drawDraft(this, it, snapshot.map.geofence) }
             ctx.drawScaleBar(this, spacing.lg.toPx())
         }
         Row(
@@ -296,6 +342,24 @@ private class MapDrawContext(
             drawRect(palette.surface, Offset(b.left, b.top), Size(b.width, b.height))
             drawRect(color, Offset(b.left, b.top), Size(b.width, b.height), style = Stroke(hairline))
             drawText(layouts[i], topLeft = Offset(b.left + pad, b.top + pad))
+        }
+    }
+
+    /** The route being planned: solid accent loop, numbered waypoints; outside-geofence ones in danger. */
+    fun drawDraft(
+        scope: DrawScope,
+        draft: RouteDraft,
+        geofence: List<Vec2>,
+    ) = with(scope) {
+        val pts = draft.waypoints.map { screen(it) }
+        if (pts.size > 1) pts.indices.forEach { i -> drawLine(palette.accent, pts[i], pts[(i + 1) % pts.size], regular) }
+        val outside = draft.outside(geofence).toSet()
+        pts.forEachIndexed { i, p ->
+            val tone = if (i in outside) Tone.Danger else Tone.Accent
+            val r = regular * 4
+            drawCircle(palette.bg, r, p)
+            drawCircle(palette.color(tone), r, p, style = Stroke(if (i == draft.selected) bold * 2 else regular))
+            label(this, "${i + 1}", p + Offset(r * 1.4f, -r * 2.4f), tone)
         }
     }
 

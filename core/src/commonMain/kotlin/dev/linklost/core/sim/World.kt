@@ -98,9 +98,20 @@ internal data class GroundState(
     val commands: List<Command>,
     val cards: List<DecisionCard>,
     val raisedCardKeys: Set<String>,
+    /** Routes as the ground station knows them: the plan, updated only by acknowledged uploads. */
+    val routes: Map<DroneId, List<Vec2>>,
     val nextCommandSeq: Int,
 ) {
     companion object {
-        val EMPTY = GroundState(emptyMap(), emptyMap(), emptyList(), emptyList(), emptySet(), 1)
+        val EMPTY =
+            GroundState(
+                telemetry = emptyMap(),
+                receivedAtMs = emptyMap(),
+                commands = emptyList(),
+                cards = emptyList(),
+                raisedCardKeys = emptySet(),
+                routes = emptyMap(),
+                nextCommandSeq = 1,
+            )
     }
 }
