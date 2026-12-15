@@ -16,6 +16,8 @@ designsystem  tokens.json -> generated theme; glyphs; components (badge, telemet
               command button, slide-to-commit, decision card). Depends on core types only.
 shared        ConsoleScreen (stateless) + LinkLostConsole (stateful host), map, video panel,
               guided scenario, route planning. UI state = ConsoleUiState + pure reduce().
+              MotionTracker: velocity from successive reported positions (pure, tested).
+              LabelLayout: one placement pass for every map label, kept off symbols, lines and overlays.
 desktopApp / webApp / androidApp   thin entry points (Android starts in Glove density)
 ```
 
@@ -44,7 +46,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 ## 3. Known weaknesses (honest list)
 
 - **Testing reach:**
-  - About 120 JVM tests, a scripted browser smoke test, and pointer tests on the map.
+  - 142 JVM tests, a scripted browser smoke test, and pointer tests on the map.
   - **No** wasm unit tests in a browser, and **no** Android instrumented tests.
   - The Android build was checked by a manual emulator walk; the desktop app was never clicked through by hand.
   - **CI has not run on GitHub yet**, including the Android job.
@@ -54,9 +56,13 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
   - Card text is built in `core` (no localisation).
   - Inserting a waypoint between two others isn't supported, and there's no undo.
   - The drone keeps its last mode on link loss (real lost-link behaviour varies).
+  - The console never sees a drone's velocity. The map's 30-second lines come from `MotionTracker`, which divides the distance
+    between reported positions by the time between them over a 1–3 s window. They lag a turn by up to about three seconds.
+  - The map's camera fits the whole canvas. The pointer tests assume that fit, which is one reason the full-bleed layout
+    experiment was not adopted (`docs/layout-comparison.md`).
 - **Build environment:** compiles on the development machine stalled intermittently inside Windows file calls, probably antivirus scanning (`decisions.md` → Build problems). A killed compile could leave stale classes; the retry script deletes compiled output before retrying.
 
-## 4. Ten hard interview questions and honest answers
+## 4. Twelve hard interview questions and honest answers
 
 1. **"How much of this did you write versus an AI agent?"**
    An AI coding agent wrote most of the code and docs under my direction. I set the brief, the rules, the order and the cuts, and I reviewed the results.
@@ -83,7 +89,18 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
    - Move user-facing wording out of the domain.
    - Waypoint insert and undo.
    - A per-drone link model so link-loss cards group by real cause.
-10. **"Why should we trust a demo built this fast?"**
+10. **"Where do the colours come from?"**
+    The surface layers and the trust-state hues are adapted from Astro UXDS's published tokens, used under its license and credited in
+    `docs/credits.md`. I kept the hues and moved only lightness until every text pair passes 4.5:1 on every layer, which the build tests.
+    The meanings are mine: Astro grades *severity*; Link Lost grades *trust in a value*. The one deliberate change from before:
+    "estimated" got its own teal so an uncertainty ring no longer looks like the blue of a selection or a button.
+11. **"How does the map show what you don't know?"**
+    With shape first, colour second. A verified drone is a filled arrowhead; stale is a hollow dashed one; an estimate is an open
+    chevron (the direction is a guess, so the shape is not closed) inside a dotted ring drawn to scale; lost is a crossed circle
+    with no direction at all. The 30-second line ahead of a drone is worked out from the positions it reported, never invented,
+    and it keeps the drone's line style. Healthy drones are drawn smaller with quiet labels, so the selected drone and any drone
+    with a problem stand out first.
+12. **"Why should we trust a demo built this fast?"**
     Trust the parts that are checked, not the speed:
     - the contracts have exhaustive boundary tests;
     - the design rules fail the build;

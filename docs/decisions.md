@@ -169,3 +169,120 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
   About 11 % of the 100 ms tick on average, with no frame over 25 ms. **Decision: no rendering optimisation.** The measurement doesn't justify it.
   Not measured: a real tablet, and the browser. Measure there before optimising.
+
+## 2026-12-12
+
+### Colours and surfaces (adapted from Astro UXDS)
+
+- Read the Astro LICENSE first (`docs/licenses/ASTRO-UXDS-LICENSE.txt`): public domain in the US, royalty-free license elsewhere,
+  copies must keep the notice and waiver. Judged clear enough to reuse values. The `astro-design-tokens` repo has no LICENSE file
+  of its own; the main license covers the design system's visual components and style guides.
+- Took four surface layers (`bg`, `header`, `surface`, `selected`) and the hues of four status colours. Kept hue and saturation,
+  moved only lightness until every text pair is ≥ 4.5:1 on every layer (solver: keep hue, step HSL lightness). Values in `credits.md`.
+- **Trust states got their own tokens** (`verified`, `stale`, `estimated`, `lost`), separate from `ok`/`warn`/`danger`, which commands
+  and severities keep. Reason: before, "estimated" used the interactive accent, so an uncertainty ring looked like a selection.
+  `ContrastTest` now checks every foreground on all four layers and asserts that estimated ≠ accent and the four trust colours differ.
+- Meanings stay ours; no claim of Astro compliance.
+
+### Telemetry formatting and reconnect badges
+
+- Selected-drone telemetry is one aligned table: a fixed label column (`layout.labelColumn`), the trust icon, a right-aligned
+  tabular value (bundled IBM Plex Mono) in a minimum-width column (`layout.valueColumn`), and a muted unit. Position is split into
+  East / North rows so the digits line up.
+- The reconnect card shows per-drone badges: drift ("120 m NE of estimate", or "As estimated") and battery change ("−1 %").
+  **Trade-off:** `DecisionCard` only carries text, and `core` was out of bounds, so `ReconnectSummary` parses the text strictly and
+  falls back to the plain text when anything doesn't match. Tested against real sim output. Proper fix: structured fields on the card.
+
+### Found, not fixed (core was out of bounds)
+
+- Right after the link returns, the grouped critical "No link to 4 drones" card can be raised although the link is up
+  (render: `docs/screenshots/states/reconnect-card-*.png`; raised 00:05 ago at T+00:40, i.e. at the moment of reconnecting).
+  Probably the link-card check runs before the returning packets are counted on that tick. Needs a core test and fix.
+
+### Cut for time
+
+- Step 3 (directional drone symbols with velocity vectors, range rings, coordinate readout) and step 4 (full-bleed layout experiment
+  in a copy) were not started. Three compile stalls (the known Windows file-call hang) cost about 25 minutes of the 2 hours.
+
+### Fixed: "No link" card after the link was back (2026-12-12, afternoon)
+
+- **Root cause:** link-loss cards were raised purely on time since last telemetry (≥ 30 s) and nothing ever withdrew them, so with
+  the default 30 s drop the card fired on the last tick of the outage. When the drones reported 0.3 s later, it stayed on screen
+  as a critical "No link" card on a healthy link.
+- **Fix:** a drone that reports again leaves any open link-loss card; an empty card closes (`SimEngine.withdrawFromLinkCards`).
+  Tests first: `noLinkCardSurvivesOnceTheDronesReportAgain` and `aDroneThatReportsAgainLeavesTheGroupedCard` failed, then passed.
+- Two older tests (`aSecondOutageGetsItsOwnCard`, `ConsoleUiTest.recoveryCardAppearsAfterThirtySecondsOfLostLink`) looked for the
+  card 31 s into a 30 s outage, i.e. they depended on the bug. They now extend the outage so the link is still down when they look.
+- Glove: the reconnect card's battery badge wrapped alone under the callsign. Both badges now wrap as one pair. Glove screenshots
+  render 2 600 px tall so the card is in frame.
+
+### Cut (second time)
+
+- Structured reconnect fields in `core` (the UI still parses card text; see above) and the map symbology work (directional symbols,
+  velocity vectors, range rings, the touching "Geofence"/"Home" labels in narrow). Four more compile stalls cost about 25 minutes.
+
+## 2026-12-12 (evening): map symbols, map polish, restraint, layout experiment
+
+- **Structured reconnect report.** `DecisionCard.reconnect: ReconnectReport` carries per-drone drift (metres and an 8-point
+  `CompassPoint`, null under 1 m) and battery before/after. `detail` is derived from it for screen readers; the UI parser
+  (`ReconnectSummary`) is gone.
+- **Velocity is derived, not invented.** The console snapshot has no velocity (and `core/` stayed frozen for the map work), so
+  `MotionTracker` divides the distance between reported positions by the time between them over a 1–3 s window. No new
+  report means no new sample: during an outage the last motion stays and is drawn in the drone's trust style. Cost: a turn
+  shows up about three seconds late.
+- **Shape carries trust on the map.** Verified = filled arrowhead; stale = hollow dashed arrowhead; estimated = open chevron
+  (solid stroke: a dotted 16 px chevron read as noise) inside the dotted, to-scale uncertainty ring; lost = crossed circle, no
+  direction. The heading cones are gone: the symbol is directional and the 30-second line shows where it is going.
+- **One label placement pass** for drone labels, "Home", "Geofence" and ring distances, kept clear of symbols, velocity lines,
+  the zoom controls and the legend, with an 8 px edge margin. Unpushed positions are preferred, which fixed labels squashed
+  against the right edge in narrow; a label pushed away from its drone gets a hairline leader.
+- **Hierarchy.** Selected and problem drones (not verified, or named on a warning/critical card) are full size with boxed
+  labels; healthy ones are 80 % size with quiet labels. Only the selected drone's route shows waypoints. New `grid` token,
+  calmer contours, hairline geofence; a test keeps decoration quieter than every state colour.
+- **Restraint.** Quiet `Emphasis` for settings; healthy statuses without outlines; section titles demoted; title 18 → 16 sp;
+  Situation split into short labels in an 84 dp column. Per-screen questions: `docs/design-review/step3-restraint/NOTES.md`.
+- **Layout experiment** (full-bleed map, floating panels, docked commands) built in a copy, not merged; see
+  `docs/layout-comparison.md`. Recommendation: keep the docked layout, consider a command dock.
+- **Build stalls** happened again (compile tasks hung in Windows file calls); each was recovered with the known workaround.
+
+## 2026-12-13: core run
+
+### Command cancel (step 1)
+
+- New terminal state `Cancelled`, reachable only from `Queued` (`CommandLifecycle.markCancelled`, `canCancel`). A sent command
+  cannot be called back: the drone may already be acting on it, so a cancel for it is a no-op.
+- `ConsoleAction.CancelCommand(id)`. Operator actions are applied at the start of a tick, before the ground station sends, so
+  a cancel that lands on the tick the link returns wins: the command is never sent. One tick later it was already sent and
+  the cancel is ignored (both orders are tested).
+- Defence in depth: the ground also sends a `CancelNotice`, and the drone refuses any copy of a cancelled command (by notice
+  or by its status) with "Cancelled by the operator; the drone refused it." Replies to a cancelled command are ignored,
+  because the ground only acts on replies to `Sent` commands.
+- Cancelled commands raise no decision card and are not counted as pending, so the same command can be issued again.
+- **Test edited on purpose:** `CommandLifecycleTest.transitionTableIsExactlyTheLegalSet` lists every legal transition; it now
+  includes `Queued -> Cancelled`, because adding that transition is the point of this step.
+- UI (minimal control, visuals otherwise unchanged): a "Cancel" button under a queued command in the dock, with the semantic
+  label "Cancel queued <command> for <drone>"; it inherits the 56 dp minimum target in glove mode (tested).
+
+### Per-drone links and partial failures (step 2)
+
+- Each drone has its own link with separate uplink (ground to drone) and downlink legs, a loss rate and extra latency. Heron is
+  the relay; a drone set to `routeViaRelay` also needs the relay's leg, and gets one extra 100 ms hop. Nobody routes through
+  the relay by default, so the default sim, every existing test and 65/66 renders are unchanged.
+- Every outage records its cause ("all@t", "relay2@t", "drone3@t"); a relayed drone inherits the relay's cause. Link cards
+  group by cause: relay plus dependents in one card ("Relay Heron down: no link to 3 drones…"), an unrelated failure at the
+  same moment in its own. A silent drone with no recorded cause (heavy loss) falls back to the old same-tick grouping.
+- Packet loss uses seeded noise per tick, drone and channel, so lossy runs replay exactly; a loss rate of 0 draws nothing.
+- Sensor faults (GNSS lost on one drone, stuck battery sensor, failed camera) freeze that reading with its own time, so each
+  telemetry field has its own trust state. One card per drone and fault, raised only while the link is fresh and withdrawn
+  when the fault clears. Area jamming raises no per-drone GNSS card (the top bar already shows it).
+- Scenarios are JSON, read by a small hand-written parser (core has no JSON dependency) that reports every problem with an
+  event number or a line and column. The guided scenario is one of three built-ins and maps to exactly the old actions.
+- Test edited (API change, not behaviour): `SimulationTest` builds a `CommandReply` by hand and now passes its `droneId`.
+- Pi-lens `kotlin-no-var` warnings left as they are: Compose state, the parser cursor, hash arithmetic, sim loops.
+
+### Message realism and command semantics (step 3)
+
+- Per-link jitter, duplicate rate and clock offset (new fault kinds, all off by default); loss and latency from step 2.
+- Commands are at-most-once by id (the drone remembers its answer); the ground retransmits unacknowledged commands every
+  2 s until the 8 s timeout; expiry is still checked on every copy. Telemetry is latest-wins by sequence number;
+  timestamps are capped at arrival. Full reasoning: `docs/adr/003-delivery-semantics.md`.

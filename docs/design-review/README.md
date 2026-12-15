@@ -54,3 +54,28 @@ For each screen: the operator's main question, then what didn't help answer it. 
 | Commands (desktop) | "What can I do with this drone?" | The 2-line keyboard paragraph is gone; the roster header says "Keys 1–4 · Space holds", and the confirm box already shows Shift+Enter / Esc. |
 
 Not changed: roster badges (four identical "Verified" badges still say something per drone), decision-card detail text, the video panel.
+
+## 2026-12-12: colours, surfaces, telemetry
+
+Renders: `./gradlew :desktopApp:screenshots`, eight states × day / night / glove / narrow. Contact sheets per step:
+`step0-baseline/` (before any change), `step1-colors/before|after`, `step2-telemetry/before|after`.
+Two states were added to the matrix: `jammed-link-lost` and `reconnect-card`. The reconnect card had never been rendered before.
+
+| Step | Problem seen | Change |
+| --- | --- | --- |
+| 1 | Estimated positions used the same blue as buttons and selection. | Own `estimated` colour (teal day, cyan night), plus the existing dotted line, ≈ and the word. |
+| 1 | Panels, top bar and map were nearly one flat layer. | Four layers: map (`bg`), top bar (`header`), panels (`surface`), selected row (`selected`). |
+| 2 | Telemetry was a 2×2 grid; numbers did not line up and units were mixed into values. | One table: label column, right-aligned tabular numbers, muted units; East / North rows. |
+| 2 | Reconnect card: one long text line per drone, with "(-1)" wrapping onto its own line in a 300 dp panel. | Per-drone drift and battery badges; expired commands in a warning line. |
+| 2 | First badge version ("−1 % · now 91 %") wrapped below the drift badge, so each drone took two lines. | Shortened to "−1 %"; the battery glyph names it. |
+
+Seen, not fixed: the "Geofence" and "Home" map labels touch in the narrow layout (label placement is step 3, not done). The
+"No link" card bug was fixed later the same day (see `fix-link-card/` and `glove-reconnect/`).
+
+## 2026-12-12 (evening): map symbols, polish, restraint, layout experiment
+
+Review set per step (normal, link lost, GNSS jammed, reconnect × day, night, glove, narrow), each with `before/` and `after/`:
+`step1-structured-reconnect/` (renders only), `step1-map-symbols/`, `step2-map-polish/`, `step3-restraint/` (with `NOTES.md`),
+`step4-layout-experiment/` (`current/`, `experiment/`, and realistic `at-1440x900/` pairs). The original baseline is
+`step0-baseline/`. Frames are tall so the whole side panel is in view; that leaves empty map space above and below the
+mission area, which a real 900 px window does not have (see the `at-1440x900/` renders).
