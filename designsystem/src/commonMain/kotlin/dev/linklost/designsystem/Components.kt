@@ -88,7 +88,7 @@ fun Severity.style(): StateStyle =
 fun lastSeenText(
     value: Epistemic<*>,
     nowMs: Long,
-): String = value.ageMs(nowMs)?.let { "Last seen ${formatMmSs(it)} ago" } ?: "Never seen"
+): String = value.ageMs(nowMs)?.let { "Last seen ${formatMmSs(it)}" } ?: "Never seen"
 
 // ---------- status badge ----------
 

@@ -409,9 +409,8 @@ private fun SidePanelContent(
     ui: ConsoleUiState,
     onIntent: (UiIntent) -> Unit,
 ) {
+    // Order = priority: what is going on, what needs a decision, then details of the selected drone.
     Situation(s)
-    val drone = ui.selected?.let(s::drone)
-    if (drone != null) SelectedDrone(s, drone, ui, onIntent)
     SectionHeader("Decisions (${s.decisions.size})")
     if (s.decisions.isEmpty()) {
         LlText("No decisions pending.", role = TextRole.Small, tone = Tone.Muted)
@@ -419,6 +418,8 @@ private fun SidePanelContent(
     s.decisions.forEach { card ->
         DecisionCardView(card, s.nowMs, { onIntent(UiIntent.Resolve(card, it)) })
     }
+    val drone = ui.selected?.let(s::drone)
+    if (drone != null) SelectedDrone(s, drone, ui, onIntent)
 }
 
 /** Answers the three questions: what is current, what is stale, what do I do next. */
@@ -464,13 +465,14 @@ private fun SituationLine(
     value: String,
 ) {
     Row(
-        Modifier.semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         GlyphIcon(glyph, tone)
         LlText("$label:", role = TextRole.BodyStrong, tone = tone)
-        LlText(value, role = TextRole.Body)
+        // Takes the remaining width so long values wrap left-aligned under themselves.
+        LlText(value, role = TextRole.Body, modifier = Modifier.weight(1f))
     }
 }
 

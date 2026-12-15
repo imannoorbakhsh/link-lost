@@ -13,6 +13,7 @@ import dev.linklost.designsystem.LinkLostTheme
 import dev.linklost.designsystem.ThemeMode
 import dev.linklost.ui.ConsoleScreen
 import dev.linklost.ui.ConsoleUiState
+import dev.linklost.ui.ScenarioRun
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -55,11 +56,20 @@ private val commandFailed =
         advanceBy(3_000)
     }
 
+private val scenarioRunning =
+    sim {
+        advanceBy(5_000)
+        dispatch(ConsoleAction.DropLink)
+        advanceBy(4_000)
+    }
+
 private fun shots(): List<Shot> {
-    val night = ConsoleUiState(theme = ThemeMode.Night)
-    val day = ConsoleUiState(theme = ThemeMode.Day)
+    // State shots hide the first-visit banner; 00 and 14 show the guidance itself.
+    val night = ConsoleUiState(theme = ThemeMode.Night, introDismissed = true)
+    val day = ConsoleUiState(theme = ThemeMode.Day, introDismissed = true)
     val plover = DroneId(4)
     return listOf(
+        Shot("00-first-visit-night", sim { advanceBy(3_000) }, ConsoleUiState(theme = ThemeMode.Night)),
         Shot("01-normal-night", normal, night),
         Shot("02-normal-day", normal, day),
         Shot("03-link-lost-night", linkLost, night),
@@ -73,6 +83,7 @@ private fun shots(): List<Shot> {
         Shot("11-narrow-link-lost-night", linkLost, night, widthPx = 420, heightPx = 900),
         Shot("12-narrow-glove-gnss-day", gnssJammed, day.copy(density = DensityMode.Glove), widthPx = 420, heightPx = 900),
         Shot("13-chaos-drawer-night", normal, night.copy(chaosOpen = true)),
+        Shot("14-scenario-running-night", scenarioRunning, night.copy(scenario = ScenarioRun(startedAtMs = 2_000, nextStep = 2))),
     )
 }
 
