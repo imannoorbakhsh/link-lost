@@ -48,3 +48,11 @@ tasks.register<JavaExec>("screenshots") {
             .asFile.absolutePath,
     )
 }
+
+tasks.register<JavaExec>("redrawBench") {
+    group = "verification"
+    description = "Measures recompose + layout + draw cost per 10 Hz tick, offscreen."
+    mainClass.set("dev.linklost.RedrawBenchKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}

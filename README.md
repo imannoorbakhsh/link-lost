@@ -58,6 +58,5 @@ Kotlin 2.5 Multiplatform and Compose Multiplatform 1.13 (desktop + Kotlin/Wasm).
   physical tablet. It opens in Glove density (56 dp targets, slide-to-commit).
 - Only JVM tests run; the web build is verified by building and by a scripted walk in Edge, not by browser tests.
 - The desktop app has not been walked through by hand by me; its logic is covered by the JVM UI tests.
-- Sim time runs slightly slower than wall time (tick pacing); the mission clock always shows sim time.
 - A link drop raises one card per drone, which is noisy. Grouping them is the next design task.
 - Builds on the development machine sometimes stalled inside Windows file calls; see "Build problems" in `docs/decisions.md`.

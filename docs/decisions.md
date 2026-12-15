@@ -153,3 +153,19 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   missed it and panned the map. The map now hit-tests at the press (`awaitFirstDown`), then follows with `drag`.
 - `tools/web-smoke.mjs` loads the production wasm bundle in a real Chromium-based browser (Edge or Chrome via `playwright-core`; no
   browser download): title marks a simulation, canvas mounts, two frames differ (it ticks), no console/page/HTTP errors. Not in CI yet.
+
+### Sim time drift and redraw cost (measured)
+
+- Drift: `DelayTickClock` now paces against absolute deadlines on an injectable `TimeSource`, so per-tick work no longer
+  accumulates (it was about 5 % slow in the browser). After a stall of more than 5 ticks it resets instead of bursting. Tested with virtual time.
+- Redraw cost, `./gradlew :desktopApp:redrawBench` (offscreen JVM/Skia on the development machine; 300 ticks after 60 warm-up, GNSS jammed):
+
+  | Measured | avg | p95 | max |
+  | --- | --- | --- | --- |
+  | sim step only | 0.13 ms | 0.24 ms | 7.25 ms |
+  | full console 1440×900 | 11.19 ms | 14.39 ms | 24.47 ms |
+  | map only 900×840 | 4.00 ms | 5.27 ms | 11.08 ms |
+  | video panel only | 0.81 ms | 0.97 ms | 5.76 ms |
+
+  About 11 % of the 100 ms tick on average, with no frame over 25 ms. **Decision: no rendering optimisation.** The measurement doesn't justify it.
+  Not measured: a real tablet, and the browser. Measure there before optimising.

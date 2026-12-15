@@ -10,6 +10,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /**
  * The only public door into the sim. Wraps the pure [SimEngine] with a pending-action queue.
@@ -92,10 +95,30 @@ fun interface TickClock {
     suspend fun awaitNextTick()
 }
 
+/**
+ * Paces ticks against absolute deadlines (start + n x interval), so the time a tick takes to compute
+ * does not accumulate as drift. The old delay(interval)-after-each-tick ran sim time slow by the
+ * per-tick work (about 5 % in the browser). If the loop falls more than [MAX_BEHIND] ticks behind
+ * (a background tab, a debugger), it resets instead of replaying a burst of catch-up ticks.
+ */
 class DelayTickClock(
     private val intervalMs: Long = ConsoleSimulation.TICK_MS,
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : TickClock {
-    override suspend fun awaitNextTick() = delay(intervalMs)
+    private var next: ComparableTimeMark? = null
+
+    override suspend fun awaitNextTick() {
+        val interval = intervalMs.milliseconds
+        val now = timeSource.markNow()
+        val deadline = (next ?: now) + interval
+        next = if (now - deadline > interval * MAX_BEHIND) now else deadline
+        val wait = deadline - now
+        if (wait.isPositive()) delay(wait)
+    }
+
+    private companion object {
+        const val MAX_BEHIND = 5
+    }
 }
 
 /** Runs a [ConsoleSimulation] at 10 Hz and publishes immutable snapshots. */

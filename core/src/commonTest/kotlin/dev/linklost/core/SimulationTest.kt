@@ -24,6 +24,7 @@ import dev.linklost.core.sim.Scenario
 import dev.linklost.core.sim.SimEngine
 import dev.linklost.core.sim.World
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -376,11 +377,39 @@ class SimulationTest {
     @Test
     fun controllerTicksOnTheInjectedClock() =
         runTest {
-            val controller = ConsoleController(ConsoleSimulation(), DelayTickClock())
+            val controller = ConsoleController(ConsoleSimulation(), DelayTickClock(timeSource = testScheduler.timeSource))
             val job = launch { controller.run() }
             advanceTimeBy(1_000)
             runCurrent()
             assertEquals(1_000, controller.state.value.nowMs)
             job.cancel()
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun tickWorkDoesNotAccumulateAsDrift() =
+        runTest {
+            val clock = DelayTickClock(timeSource = testScheduler.timeSource)
+            val start = testScheduler.currentTime
+            repeat(50) {
+                clock.awaitNextTick()
+                delay(30) // 30 ms of work per tick
+            }
+            // Old pacing: 50 x (100 + 30) = 6500 ms. Deadline pacing: about 50 x 100 plus the final work.
+            val elapsed = testScheduler.currentTime - start
+            assertTrue(elapsed <= 5_030, "50 ticks took $elapsed ms of virtual time")
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aLongStallResetsInsteadOfBursting() =
+        runTest {
+            val clock = DelayTickClock(timeSource = testScheduler.timeSource)
+            clock.awaitNextTick()
+            delay(5_000) // e.g. the tab was in the background
+            val before = testScheduler.currentTime
+            clock.awaitNextTick() // catches up at once
+            clock.awaitNextTick() // then paces normally: not a burst of 50 instant ticks
+            assertTrue(testScheduler.currentTime - before >= 100, "after a stall the next tick waits a full interval")
         }
 }
