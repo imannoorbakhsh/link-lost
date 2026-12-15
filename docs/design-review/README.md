@@ -21,7 +21,6 @@ The before/after pairs below are the screens where something changed. `before/` 
 
 ## Next (not done)
 
-1. **One link-loss card per drone is noisy.** A single link drop raises four near-identical critical cards. Group them into one card
-   ("No link to 4 drones since T+00:20") with per-drone actions inside. This changes the decision model in `core`, so it needs its own task and tests.
+1. ~~One link-loss card per drone is noisy.~~ **Done** (grouped link-loss cards): one card per shared cause, with group actions and a row per drone.
 2. The Commands keyboard hint wraps onto two lines at 300 dp. Shorten it, or show it once in the top bar.
 3. Labels avoid each other and markers, but can still cover an uncertainty ring.

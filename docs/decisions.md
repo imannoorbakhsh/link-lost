@@ -104,3 +104,12 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - Every Gradle task named in `ci.yml` exists in the build (checked against `./gradlew tasks --all`); actionlint reports 0 errors.
 - Tracked files contain no local paths, usernames, emails or secrets. The remaining third-party names are tool, platform or license names
   (JetBrains Runtime, Gradle, browsers, the IBM Plex font license), not product branding.
+
+### Grouped link-loss cards
+
+- One card per **shared cause**. All drones share one link, so drones whose last packet arrived on the same tick lost the same link.
+  The card key is that tick (`link-<lastRx>`); a later outage gets a new card.
+- Choices: *All: Return home* / *All: Hold position* / *Dismiss*, plus one row per drone (Return home, Hold position, Resume route).
+  A per-drone action issues that command and removes only that drone. The card is rebuilt with the new count and title, and a single remaining
+  drone gets the plain single-drone actions. The card closes when no drones are left.
+- Commands still go through the normal lifecycle: while the link is down they queue and expire after 20 s.

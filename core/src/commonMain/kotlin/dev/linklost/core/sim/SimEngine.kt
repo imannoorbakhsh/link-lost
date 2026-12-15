@@ -104,6 +104,20 @@ internal object SimEngine {
         val closed = w.copy(ground = w.ground.copy(cards = w.ground.cards - card))
         return when (choice) {
             is DecisionChoice.Issue -> issue(closed, card.droneId, choice.kind, retryOf = null)
+            is DecisionChoice.IssueAll -> card.droneIds.fold(closed) { acc, d -> issue(acc, d, choice.kind, retryOf = null) }
+            is DecisionChoice.IssueFor -> {
+                if (choice.droneId !in card.droneIds) return w
+                val remaining = card.droneIds - choice.droneId
+                val reduced =
+                    if (remaining.isEmpty()) {
+                        closed
+                    } else {
+                        val lastRx = card.id.removePrefix("link-").toLong()
+                        val left = linkCard(w, lastRx, remaining, card.createdAtMs)
+                        w.copy(ground = w.ground.copy(cards = w.ground.cards.map { if (it.id == card.id) left else it }))
+                    }
+                issue(reduced, choice.droneId, choice.kind, retryOf = null)
+            }
             is DecisionChoice.Retry -> retry(closed, choice.commandId)
             DecisionChoice.Dismiss -> closed
         }
@@ -283,28 +297,55 @@ internal object SimEngine {
         )
     }
 
+    /**
+     * One card per shared cause. Drones that went silent on the same tick lost the same link, so they
+     * share one card, keyed by that tick, with group actions plus per-drone actions.
+     */
     private fun linkCards(w: World): List<DecisionCard> =
-        w.drones.mapNotNull { d ->
-            val lastRx = w.ground.receivedAtMs[d.id] ?: return@mapNotNull null
-            if (w.nowMs - lastRx < World.RECOVERY_CARD_AFTER_MS) return@mapNotNull null
-            DecisionCard(
-                id = "link-${d.id.number}-$lastRx",
-                droneId = d.id,
-                severity = Severity.Critical,
-                title = "${d.callsign}: no link since T+${formatMmSs(lastRx)}",
-                detail =
-                    "Last telemetry at T+${formatMmSs(lastRx)}. The drone keeps its last mode until the link returns. " +
-                        "Commands queue now and expire after 20 s if the link stays down.",
-                createdAtMs = w.nowMs,
-                choices =
-                    listOf(
-                        DecisionChoice.Issue(CommandKind.ReturnHome),
-                        DecisionChoice.Issue(CommandKind.HoldPosition),
-                        DecisionChoice.Issue(CommandKind.ResumeRoute),
-                        DecisionChoice.Dismiss,
-                    ),
-            )
-        }
+        w.drones
+            .mapNotNull { d -> w.ground.receivedAtMs[d.id]?.let { lastRx -> lastRx to d.id } }
+            .filter { (lastRx, _) -> w.nowMs - lastRx >= World.RECOVERY_CARD_AFTER_MS }
+            .groupBy({ it.first }, { it.second })
+            .map { (lastRx, ids) -> linkCard(w, lastRx, ids, createdAtMs = w.nowMs) }
+
+    private val linkLossKinds = listOf(CommandKind.ReturnHome, CommandKind.HoldPosition, CommandKind.ResumeRoute)
+
+    private fun linkCardKey(lastRx: Long) = "link-$lastRx"
+
+    /** Builds a link-loss card for [ids]: plain actions for one drone; group plus per-drone actions for several. */
+    private fun linkCard(
+        w: World,
+        lastRx: Long,
+        ids: List<DroneId>,
+        createdAtMs: Long,
+    ): DecisionCard {
+        val since = "T+${formatMmSs(lastRx)}"
+        val names = ids.map { w.drone(it).callsign }
+        val single = ids.size == 1
+        val choices =
+            if (single) {
+                linkLossKinds.map { DecisionChoice.Issue(it) } + DecisionChoice.Dismiss
+            } else {
+                listOf(
+                    DecisionChoice.IssueAll(CommandKind.ReturnHome),
+                    DecisionChoice.IssueAll(CommandKind.HoldPosition),
+                    DecisionChoice.Dismiss,
+                ) +
+                    ids.zip(names).flatMap { (d, name) -> linkLossKinds.map { k -> DecisionChoice.IssueFor(d, name, k) } }
+            }
+        return DecisionCard(
+            id = linkCardKey(lastRx),
+            droneId = ids.first(),
+            droneIds = ids,
+            severity = Severity.Critical,
+            title = if (single) "${names.first()}: no link since $since" else "No link to ${ids.size} drones since $since",
+            detail =
+                (if (single) "Last telemetry at $since. " else "${names.joinToString()}: last telemetry at $since. ") +
+                    "Each drone keeps its last mode until the link returns. Commands queue now and expire after 20 s.",
+            createdAtMs = createdAtMs,
+            choices = choices,
+        )
+    }
 
     private fun commandCards(w: World): List<DecisionCard> =
         w.ground.commands

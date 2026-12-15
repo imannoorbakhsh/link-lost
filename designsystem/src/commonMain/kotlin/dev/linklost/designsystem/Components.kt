@@ -379,26 +379,44 @@ fun DecisionCardView(
         }
         LlText(card.title, role = TextRole.BodyStrong)
         if (card.detail.isNotEmpty()) LlText(card.detail, role = TextRole.Small, tone = Tone.Muted)
-        if (glove) {
-            Column(verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
-                card.choices.forEachIndexed { i, choice ->
-                    LlButton(
-                        choice.label,
-                        { onChoice(choice) },
-                        Modifier.fillMaxWidth(),
-                        emphasis = if (i == 0) Emphasis.Primary else Emphasis.Secondary,
-                    )
-                }
-            }
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
-                verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
+        val perDrone = card.choices.filterIsInstance<DecisionChoice.IssueFor>()
+        ChoiceButtons(card.choices - perDrone.toSet(), glove, onChoice, firstIsPrimary = true)
+        // Grouped card: one row per drone, so each can be handled on its own.
+        perDrone.groupBy { it.droneId }.forEach { (droneId, choices) ->
+            Column(
+                Modifier.fillMaxWidth().testTag("decision-${card.id}-drone-${droneId.number}"),
+                verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
             ) {
-                card.choices.forEachIndexed { i, choice ->
-                    LlButton(choice.label, { onChoice(choice) }, emphasis = if (i == 0) Emphasis.Primary else Emphasis.Secondary)
-                }
+                LlText("${droneId.number} ${choices.first().callsign}", role = TextRole.BodyStrong)
+                ChoiceButtons(choices, glove, onChoice, firstIsPrimary = false)
             }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceButtons(
+    choices: List<DecisionChoice>,
+    glove: Boolean,
+    onChoice: (DecisionChoice) -> Unit,
+    firstIsPrimary: Boolean,
+) {
+    fun emphasis(i: Int) = if (firstIsPrimary && i == 0) Emphasis.Primary else Emphasis.Secondary
+    if (glove) {
+        Column(verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
+            choices.forEachIndexed {
+                i,
+                choice,
+                ->
+                LlButton(choice.label, { onChoice(choice) }, Modifier.fillMaxWidth(), emphasis = emphasis(i))
+            }
+        }
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
+            verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap),
+        ) {
+            choices.forEachIndexed { i, choice -> LlButton(choice.label, { onChoice(choice) }, emphasis = emphasis(i)) }
         }
     }
 }

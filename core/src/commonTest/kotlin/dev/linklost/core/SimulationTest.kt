@@ -8,6 +8,7 @@ import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.ConsoleController
 import dev.linklost.core.console.ConsoleSimulation
 import dev.linklost.core.console.ConsoleSnapshot
+import dev.linklost.core.console.DecisionCard
 import dev.linklost.core.console.DecisionChoice
 import dev.linklost.core.console.DelayTickClock
 import dev.linklost.core.epistemic.Epistemic
@@ -16,6 +17,7 @@ import dev.linklost.core.epistemic.kind
 import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.DroneMode
 import dev.linklost.core.model.Vec2
+import dev.linklost.core.model.formatMmSs
 import dev.linklost.core.sim.CommandReply
 import dev.linklost.core.sim.CommandUplink
 import dev.linklost.core.sim.Scenario
@@ -91,8 +93,80 @@ class SimulationTest {
         assertTrue(before.decisions.none { it.id.startsWith("link-") }, "no card before 30 s")
         val at = sim.runUntil(lastRx + 30_000)
         val cards = at.decisions.filter { it.id.startsWith("link-") }
-        assertEquals(4, cards.size, "one recovery card per drone")
-        assertTrue(cards.first { it.droneId == kestrel }.choices.contains(DecisionChoice.Issue(CommandKind.ReturnHome)))
+        assertEquals(1, cards.size, "one card for the shared cause, not one per drone")
+        val card = cards.single()
+        assertEquals(4, card.droneIds.size)
+        assertEquals("No link to 4 drones since T+${formatMmSs(lastRx)}", card.title)
+        assertTrue(DecisionChoice.IssueAll(CommandKind.ReturnHome) in card.choices)
+        assertTrue(DecisionChoice.IssueFor(kestrel, "Kestrel", CommandKind.HoldPosition) in card.choices)
+    }
+
+    private fun groupedLinkCard(sim: ConsoleSimulation): DecisionCard {
+        sim.runUntil(5_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        val lastRx = sim.tick().drone(kestrel)!!.lastReceivedAtMs!!
+        sim.runUntil(lastRx + 25_000)
+        sim.dispatch(ConsoleAction.DropLink) // keep the link down past the card, so commands stay queued
+        return sim.runUntil(lastRx + 30_000).decisions.single { it.id.startsWith("link-") }
+    }
+
+    @Test
+    fun perDroneActionRemovesOnlyThatDroneAndRetitlesTheCard() {
+        val sim = ConsoleSimulation()
+        val card = groupedLinkCard(sim)
+        sim.dispatch(ConsoleAction.ResolveDecision(card.id, DecisionChoice.IssueFor(kestrel, "Kestrel", CommandKind.ReturnHome)))
+        val after = sim.tick()
+        val left = after.decisions.single { it.id == card.id }
+        assertEquals(3, left.droneIds.size)
+        assertTrue(kestrel !in left.droneIds)
+        assertTrue(left.title.startsWith("No link to 3 drones"))
+        assertTrue(left.choices.none { it is DecisionChoice.IssueFor && it.droneId == kestrel })
+        assertEquals(CommandKind.ReturnHome, after.latestCommand(kestrel)!!.kind)
+        assertEquals(CommandStatus.Queued, after.latestCommand(kestrel)!!.status, "link is still down")
+    }
+
+    @Test
+    fun resolvingDroneByDroneEndsInASingleDroneCardThenCloses() {
+        val sim = ConsoleSimulation()
+        val card = groupedLinkCard(sim)
+        for (n in 1..3) {
+            sim.dispatch(ConsoleAction.ResolveDecision(card.id, DecisionChoice.IssueFor(DroneId(n), "x", CommandKind.HoldPosition)))
+            sim.tick()
+        }
+        val last = sim.snapshot.decisions.single { it.id == card.id }
+        assertEquals(listOf(plover), last.droneIds)
+        assertEquals("Plover: no link since", last.title.substringBefore(" T+"))
+        assertTrue(DecisionChoice.Issue(CommandKind.ReturnHome) in last.choices, "single drone: plain actions")
+        sim.dispatch(ConsoleAction.ResolveDecision(card.id, DecisionChoice.Issue(CommandKind.ReturnHome)))
+        val closed = sim.tick()
+        assertTrue(closed.decisions.none { it.id == card.id })
+        assertEquals(4, closed.commands.size)
+    }
+
+    @Test
+    fun groupActionIssuesToEveryDroneAndClosesTheCard() {
+        val sim = ConsoleSimulation()
+        val card = groupedLinkCard(sim)
+        sim.dispatch(ConsoleAction.ResolveDecision(card.id, DecisionChoice.IssueAll(CommandKind.HoldPosition)))
+        val after = sim.tick()
+        assertTrue(after.decisions.none { it.id == card.id })
+        assertEquals((1..4).map { DroneId(it) }.toSet(), after.commands.map { it.droneId }.toSet())
+        assertTrue(after.commands.all { it.kind == CommandKind.HoldPosition })
+    }
+
+    @Test
+    fun aSecondOutageGetsItsOwnCard() {
+        val sim = ConsoleSimulation()
+        val first = groupedLinkCard(sim)
+        sim.dispatch(ConsoleAction.ResolveDecision(first.id, DecisionChoice.Dismiss))
+        sim.dispatch(ConsoleAction.ResetChaos)
+        sim.runUntil(sim.snapshot.nowMs + 2_000) // link is back
+        assertTrue(sim.snapshot.link.up)
+        sim.dispatch(ConsoleAction.DropLink)
+        sim.runUntil(sim.snapshot.nowMs + 31_000)
+        val second = sim.snapshot.decisions.filter { it.id.startsWith("link-") }
+        assertEquals(1, second.size)
+        assertNotEquals(first.id, second.single().id)
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -91,7 +92,24 @@ class ConsoleUiTest {
         runComposeUiTest {
             val snap = snapshotAfterLinkDrop(31_000)
             setContent { LinkLostTheme { ConsoleScreen(snap, ConsoleUiState(), {}) } }
-            assertEquals(4, count(tagPrefix("decision-link-")))
+            val card =
+                SemanticsMatcher("link card") { n ->
+                    n.config.getOrNull(SemanticsProperties.TestTag)?.let {
+                        it.startsWith("decision-link-") &&
+                            "-drone-" !in it
+                    } ==
+                        true
+                }
+            val droneRows =
+                SemanticsMatcher("drone row in card") { n ->
+                    n.config.getOrNull(SemanticsProperties.TestTag)?.contains("-drone-") ==
+                        true
+                }
+            assertEquals(1, count(card), "one card for the shared cause")
+            assertEquals(4, count(droneRows), "with a row of actions per drone")
+            // Title is inside the card (the Situation "Next:" line repeats it on purpose).
+            onNode(hasText("No link to 4 drones since", substring = true).and(hasAnyAncestor(card))).assertIsDisplayed()
+            onNodeWithText("All: Return home").assertIsDisplayed()
             onNodeWithText("Next:", substring = true).assertIsDisplayed()
         }
 

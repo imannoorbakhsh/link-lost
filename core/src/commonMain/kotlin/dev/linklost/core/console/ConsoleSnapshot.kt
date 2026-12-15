@@ -61,18 +61,37 @@ enum class Severity { Critical, Warning, Info }
 /** A decision the operator owes. Cards are docked beside the map, never modal. */
 data class DecisionCard(
     val id: String,
+    /** The drone this card is about; for a grouped card, the first of [droneIds]. */
     val droneId: DroneId,
     val severity: Severity,
     val title: String,
     val detail: String,
     val createdAtMs: Long,
     val choices: List<DecisionChoice>,
+    /** Every drone sharing this card's cause. One entry unless the card is grouped. */
+    val droneIds: List<DroneId> = listOf(droneId),
 )
 
 sealed interface DecisionChoice {
     val label: String
 
     data class Issue(
+        val kind: CommandKind,
+    ) : DecisionChoice {
+        override val label: String get() = kind.label
+    }
+
+    /** Same command to every drone still on a grouped card; closes the card. */
+    data class IssueAll(
+        val kind: CommandKind,
+    ) : DecisionChoice {
+        override val label: String get() = "All: ${kind.label}"
+    }
+
+    /** Command to one drone on a grouped card; removes only that drone from the card. */
+    data class IssueFor(
+        val droneId: DroneId,
+        val callsign: String,
         val kind: CommandKind,
     ) : DecisionChoice {
         override val label: String get() = kind.label
