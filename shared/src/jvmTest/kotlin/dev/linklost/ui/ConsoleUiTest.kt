@@ -167,7 +167,7 @@ class ConsoleUiTest {
             root.performKeyInput { pressKey(Key.Two) }
             onNodeWithTag("drone-row-2").assertIsSelected()
             root.performKeyInput { pressKey(Key.Spacebar) }
-            onNodeWithTag("staged-confirm").assertIsDisplayed()
+            onNodeWithTag("staged-confirm").performScrollTo().assertIsDisplayed()
             root.performKeyInput { pressKey(Key.Escape) }
             assertEquals(0, count(hasTestTagExactly("staged-confirm")))
             root.performKeyInput { pressKey(Key.Spacebar) }
@@ -177,7 +177,7 @@ class ConsoleUiTest {
                 controller.state.value.commands
                     .single()
             assertEquals(2, cmd.droneId.number)
-            onNodeWithText("Sent · awaiting acknowledgement").assertIsDisplayed()
+            onNodeWithText("Sent · awaiting acknowledgement").performScrollTo().assertIsDisplayed()
         }
 
     @Test

@@ -136,3 +136,11 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   and Retry carrying the waypoints. The drone also refuses an empty or out-of-geofence route and, like Resume, any route below the battery reserve.
 - Not built (cut for time): inserting a waypoint between two others (adds append to the end), undo, and an editing map test with real pointer drags.
   The map gestures call pure functions (`RouteDraft`, `nearestWithin`), which are unit tested.
+
+### Simulated video panel
+
+- Frames come over the same link as telemetry, so the feed is `Epistemic<VideoFrame>`, classified by capture time.
+  Live under 2 s; Stale (the last frame frozen, dimmed by a `scrim` token, labelled "STILL FRAME · mm:ss old"); Lost from 60 s
+  ("NO VIDEO · last frame mm:ss ago", no image at all). The panel border uses the same line style and colour as every other trust state.
+- GNSS jamming doesn't stop the feed (tested): video depends on the link, not on position.
+- The picture is a heading-up slice of the synthetic terrain under the drone. There's no reticle, crosshair or targeting overlay, by design.

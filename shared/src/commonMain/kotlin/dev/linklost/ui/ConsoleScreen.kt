@@ -506,6 +506,7 @@ private fun SelectedDrone(
             LlText("${d.id.number} ${d.callsign}", role = TextRole.Title, modifier = Modifier.semantics { heading() })
             EpistemicBadge(d.position, s.nowMs)
         }
+        VideoPanel(d.video, s.map, s.nowMs)
         TelemetryValue("Position", d.position, s.nowMs, { "E ${it.x.roundToInt()} m · N ${it.y.roundToInt()} m" })
         Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.lg)) {
             TelemetryValue("Heading", d.headingDeg, s.nowMs, { "${it.roundToInt()}°" }, Modifier.weight(1f))

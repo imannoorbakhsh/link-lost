@@ -52,6 +52,8 @@ data class DroneView(
     val gnssFix: Epistemic<Boolean>,
     val route: List<Vec2>,
     val nextWaypoint: Epistemic<Int>,
+    /** Simulated camera feed. Frames come over the same link, so they go stale and get lost with it. */
+    val video: Epistemic<VideoFrame>,
     /** Sim time the last telemetry packet arrived at the ground station. */
     val lastReceivedAtMs: Long?,
 )
@@ -70,6 +72,13 @@ data class DecisionCard(
     val choices: List<DecisionChoice>,
     /** Every drone sharing this card's cause. One entry unless the card is grouped. */
     val droneIds: List<DroneId> = listOf(droneId),
+)
+
+/** One simulated downward-camera frame: where it was looking, which way was up, and when it was captured. */
+data class VideoFrame(
+    val center: Vec2,
+    val headingDeg: Double,
+    val capturedAtMs: Long,
 )
 
 sealed interface DecisionChoice {

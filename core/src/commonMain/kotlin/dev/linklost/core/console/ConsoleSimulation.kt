@@ -76,6 +76,7 @@ class ConsoleSimulation(
                         gnssFix = EpistemicPolicy.classify(p?.gnssFix, at, w.nowMs),
                         route = w.ground.routes[d.id].orEmpty(),
                         nextWaypoint = EpistemicPolicy.classify(p?.waypointIndex, at, w.nowMs),
+                        video = EpistemicPolicy.classify(p?.let { VideoFrame(it.position, it.headingDeg, it.measuredAtMs) }, at, w.nowMs),
                         lastReceivedAtMs = w.ground.receivedAtMs[d.id],
                     )
                 },
