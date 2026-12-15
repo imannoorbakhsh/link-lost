@@ -5,16 +5,25 @@ import dev.linklost.core.command.CommandKind
 import dev.linklost.core.command.CommandLifecycle
 import dev.linklost.core.command.CommandStatus
 import dev.linklost.core.console.ChaosDefaults
+import dev.linklost.core.console.CompassPoint
 import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.DecisionCard
 import dev.linklost.core.console.DecisionChoice
+import dev.linklost.core.console.DroneReconnect
+import dev.linklost.core.console.ExpiredCommand
+import dev.linklost.core.console.ReconnectReport
 import dev.linklost.core.console.Severity
+import dev.linklost.core.console.VideoFrame
+import dev.linklost.core.epistemic.EpistemicPolicy
+import dev.linklost.core.epistemic.PositionReport
+import dev.linklost.core.epistemic.bestValue
 import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.DroneMode
 import dev.linklost.core.model.Vec2
 import dev.linklost.core.model.formatMmSs
 import dev.linklost.core.model.headingOf
 import dev.linklost.core.model.isInside
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -40,8 +49,8 @@ internal object SimEngine {
     }
 
     private fun restoreLinkIfDue(w: World): World {
-        val restoresAt = w.linkRestoresAtMs ?: return w
-        return if (w.nowMs >= restoresAt) w.copy(linkDownSinceMs = null, linkRestoresAtMs = null) else w
+        fun LinkLeg.restored() = if (restoresAtMs != null && w.nowMs >= restoresAtMs) LinkLeg() else this
+        return w.copy(links = w.links.mapValues { (_, l) -> l.copy(uplink = l.uplink.restored(), downlink = l.downlink.restored()) })
     }
 
     // ---- operator actions ----
@@ -63,19 +72,23 @@ internal object SimEngine {
                     w
                 }
             is ConsoleAction.RetryCommand -> retry(w, action.commandId)
+            is ConsoleAction.CancelCommand -> cancel(w, action.commandId)
             is ConsoleAction.ResolveDecision -> resolve(w, action.cardId, action.choice)
+            // One cause for every link: all drones lose both directions together, and packets on the air are lost.
             ConsoleAction.DropLink ->
-                w.copy(
-                    linkDownSinceMs = w.linkDownSinceMs ?: w.nowMs,
-                    linkRestoresAtMs = w.nowMs + ChaosDefaults.LINK_DROP_MS,
-                    // Packets already on the air are lost with the link.
-                    inFlight = emptyList(),
+                FaultInjector.linkDown(
+                    w,
+                    w.drones.map { it.id },
+                    uplink = true,
+                    downlink = true,
+                    w.nowMs + ChaosDefaults.LINK_DROP_MS,
+                    "all",
                 )
             is ConsoleAction.SetGnssJammed ->
                 w.copy(gnssJammedSinceMs = if (action.jammed) w.gnssJammedSinceMs ?: w.nowMs else null)
             is ConsoleAction.SetExtraLatency -> w.copy(extraLatency = action.enabled)
-            ConsoleAction.ResetChaos ->
-                w.copy(linkDownSinceMs = null, linkRestoresAtMs = null, gnssJammedSinceMs = null, extraLatency = false)
+            ConsoleAction.ResetChaos -> FaultInjector.reset(w)
+            is ConsoleAction.InjectFault -> FaultInjector.inject(w, action.event)
         }
 
     private fun issue(
@@ -88,6 +101,26 @@ internal object SimEngine {
         val seq = w.ground.nextCommandSeq
         val command = CommandLifecycle.create("C$seq", droneId, kind, w.nowMs, retryOf, route)
         return w.copy(ground = w.ground.copy(commands = w.ground.commands + command, nextCommandSeq = seq + 1))
+    }
+
+    /**
+     * Cancels a command that is still queued. Actions are applied before the ground station sends anything in this tick,
+     * so a cancel and a returning link on the same tick resolve in the cancel's favour: the command is never sent.
+     * A command that already left (Sent or later) cannot be called back, so the cancel is then ignored.
+     */
+    private fun cancel(
+        w: World,
+        commandId: String,
+    ): World {
+        val c = w.ground.commands.firstOrNull { it.id == commandId } ?: return w
+        if (!CommandLifecycle.canCancel(c)) return w
+        val cancelled = CommandLifecycle.markCancelled(c, w.nowMs)
+        // Belt and braces: tell the drone, so a copy that somehow reaches it is refused.
+        val notice = if (w.uplinkUp(c.droneId)) listOf(CancelNotice(w.nowMs + w.latencyMs(c.droneId), c.droneId, c.id)) else emptyList()
+        return w.copy(
+            ground = w.ground.copy(commands = w.ground.commands.map { if (it.id == commandId) cancelled else it }),
+            inFlight = w.inFlight + notice,
+        )
     }
 
     private fun retry(
@@ -124,8 +157,7 @@ internal object SimEngine {
                     if (remaining.isEmpty()) {
                         closed
                     } else {
-                        val lastRx = card.id.removePrefix("link-").toLong()
-                        val left = linkCard(w, lastRx, remaining, card.createdAtMs)
+                        val left = linkCard(w, linkCardSince(card.id), linkCardCause(card.id), remaining, card.createdAtMs)
                         w.copy(ground = w.ground.copy(cards = w.ground.cards.map { if (it.id == card.id) left else it }))
                     }
                 issue(reduced, choice.droneId, choice.kind, retryOf = null)
@@ -166,8 +198,8 @@ internal object SimEngine {
             mode = nextMode,
             holdPoint = nextHold,
             waypointIndex = nextWaypoint,
-            insDrift = if (w.gnssJammed) d.insDrift + d.driftRate * DT_S else Vec2.ZERO,
-            lastGnssFixAtMs = if (w.gnssJammed) d.lastGnssFixAtMs else w.nowMs,
+            insDrift = if (noFix(w, d)) d.insDrift + d.driftRate * DT_S else Vec2.ZERO,
+            lastGnssFixAtMs = if (noFix(w, d)) d.lastGnssFixAtMs else w.nowMs,
         )
     }
 
@@ -195,10 +227,19 @@ internal object SimEngine {
                     // Expiry is checked before sending: at exactly 20 s a queued command times out.
                     CommandLifecycle.isExpired(c, w.nowMs) ->
                         CommandLifecycle.markTimedOut(c, w.nowMs, "No link for 20 s. Dropped so it cannot run late.")
-                    c.status == CommandStatus.Queued && w.linkUp -> {
+                    c.status == CommandStatus.Queued && w.uplinkUp(c.droneId) -> {
                         val sent = CommandLifecycle.markSent(c, w.nowMs)
-                        uplinks += CommandUplink(w.nowMs + w.latencyMs, sent)
+                        // A lost uplink still leaves the command Sent: it is retransmitted, and times out after 8 s.
+                        uplinks += transmit(w, c.droneId, CHANNEL_UPLINK) { at -> CommandUplink(at, sent) }
                         sent
+                    }
+                    // No acknowledgement yet: send the same command (same id) again every 2 s. The drone runs it at most once.
+                    c.status == CommandStatus.Sent &&
+                        !CommandLifecycle.isAckOverdue(c, w.nowMs) &&
+                        w.uplinkUp(c.droneId) &&
+                        (w.nowMs - (c.sentAtMs ?: w.nowMs)).let { it > 0 && it % RETRANSMIT_MS == 0L } -> {
+                        uplinks += transmit(w, c.droneId, CHANNEL_UPLINK) { at -> CommandUplink(at, c) }
+                        c
                     }
                     CommandLifecycle.isAckOverdue(c, w.nowMs) ->
                         CommandLifecycle.markTimedOut(c, w.nowMs, "No acknowledgement within 8 s. Outcome unknown: check the drone's mode.")
@@ -210,24 +251,92 @@ internal object SimEngine {
 
     // ---- radio ----
 
+    private const val CHANNEL_TELEMETRY = 1L
+    private const val CHANNEL_UPLINK = 2L
+    private const val CHANNEL_REPLY = 3L
+
+    /** No GNSS fix: area jamming, or this drone's own receiver has failed. */
+    private fun noFix(
+        w: World,
+        d: DroneTruth,
+    ): Boolean = w.gnssJammed || d.faults.gnssLost
+
+    /**
+     * Whether this tick's packet on [channel] for [id] is lost, from the link's loss rate (and the relay's, if routed
+     * through it). Seeded noise, so a run with losses still replays exactly. A loss rate of 0 never loses anything.
+     */
+    private fun lost(
+        w: World,
+        id: DroneId,
+        channel: Long,
+    ): Boolean {
+        val own = w.link(id).lossRate
+        val relay = w.relayId?.takeIf { w.link(id).viaRelay && it != id }?.let { w.link(it).lossRate } ?: 0.0
+        val rate = 1.0 - (1.0 - own) * (1.0 - relay)
+        if (rate <= 0.0) return false
+        val u = (Noise.signed(w.seed xor LOSS_SALT, w.tick * 4 + channel, id.number.toLong()) + 1.0) / 2.0
+        return u < rate
+    }
+
+    private const val LOSS_SALT = 0x10557L
+    private const val CHANNEL_SALT = 0x0D0BL
+
+    /** Ground retransmits an unacknowledged command this often, until the 8 s acknowledgement timeout. */
+    const val RETRANSMIT_MS = 2_000L
+
+    /**
+     * One packet on [id]'s link: lost by the loss rate, otherwise delivered after the link latency plus up to the link's
+     * jitter (so packets can overtake each other), and sometimes twice (duplicate rate). All draws are seeded.
+     */
+    private fun transmit(
+        w: World,
+        id: DroneId,
+        channel: Long,
+        make: (Long) -> Packet,
+    ): List<Packet> {
+        if (lost(w, id, channel)) return emptyList()
+        val link = w.link(id)
+
+        fun draw(salt: Long) = (Noise.signed(w.seed xor CHANNEL_SALT xor salt, w.tick * 8 + channel, id.number.toLong()) + 1.0) / 2.0
+
+        fun jitter(salt: Long) = if (link.jitterMs > 0) (draw(salt) * link.jitterMs).toLong() else 0L
+        val at = w.nowMs + w.latencyMs(id)
+        val first = make(at + jitter(1))
+        val twice = link.duplicateRate > 0.0 && draw(2) < link.duplicateRate
+        return if (twice) listOf(first, make(at + World.TICK_MS + jitter(3))) else listOf(first)
+    }
+
     private fun transmitTelemetry(w: World): World {
-        if (!w.linkUp) return w
         val packets =
-            w.drones.map { d ->
-                TelemetryPacket(
-                    deliverAtMs = w.nowMs + w.latencyMs,
-                    droneId = d.id,
-                    measuredAtMs = w.nowMs,
-                    position = d.estimatedPosition,
-                    velocity = d.velocity,
-                    headingDeg = d.headingDeg,
-                    altitudeM = d.altitudeM,
-                    batteryPct = d.batteryPct,
-                    mode = d.mode,
-                    gnssFix = !w.gnssJammed,
-                    lastGnssFixAtMs = d.lastGnssFixAtMs,
-                    waypointIndex = d.waypointIndex,
-                )
+            w.drones.filter { w.downlinkUp(it.id) }.flatMap { d ->
+                val battery = d.faults.frozenBattery
+                // The drone stamps readings with its own clock, which may be off by the link's clock offset.
+                val clock = w.link(d.id).clockOffsetMs
+                transmit(w, d.id, CHANNEL_TELEMETRY) { at ->
+                    TelemetryPacket(
+                        deliverAtMs = at,
+                        droneId = d.id,
+                        measuredAtMs = w.nowMs + clock,
+                        position = d.estimatedPosition,
+                        velocity = d.velocity,
+                        headingDeg = d.headingDeg,
+                        altitudeM = d.altitudeM,
+                        batteryPct = battery?.first ?: d.batteryPct,
+                        mode = d.mode,
+                        gnssFix = !noFix(w, d),
+                        lastGnssFixAtMs = d.lastGnssFixAtMs,
+                        waypointIndex = d.waypointIndex,
+                        batteryMeasuredAtMs = (battery?.second ?: w.nowMs) + clock,
+                        videoFrame =
+                            (d.faults.frozenFrame ?: VideoFrame(d.estimatedPosition, d.headingDeg, w.nowMs)).let {
+                                it.copy(
+                                    capturedAtMs =
+                                        it.capturedAtMs + clock,
+                                )
+                            },
+                        seq = w.tick,
+                    )
+                }
             }
         return w.copy(inFlight = w.inFlight + packets)
     }
@@ -235,13 +344,14 @@ internal object SimEngine {
     private fun deliver(world: World): World {
         val (due, later) = world.inFlight.partition { it.deliverAtMs <= world.nowMs }
         var w = world.copy(inFlight = later)
-        if (!w.linkUp) return w
-        for (packet in due) {
+        // A packet whose leg is down when it is due is lost with the link.
+        for (packet in due.filter { FaultInjector.legUp(world, it) }) {
             w =
                 when (packet) {
                     is TelemetryPacket -> receiveTelemetry(w, packet)
                     is CommandUplink -> droneReceives(w, packet.command)
                     is CommandReply -> receiveReply(w, packet)
+                    is CancelNotice -> droneNotesCancel(w, packet)
                 }
         }
         return w
@@ -249,18 +359,68 @@ internal object SimEngine {
 
     private fun receiveTelemetry(
         w: World,
-        p: TelemetryPacket,
+        raw: TelemetryPacket,
     ): World {
-        val previous = w.ground.telemetry[p.droneId]
-        if (previous != null && previous.measuredAtMs >= p.measuredAtMs) return w
+        val previous = w.ground.telemetry[raw.droneId]
+        // A duplicate, or a report overtaken by a newer one (jitter): keep the newer one.
+        if (previous != null && previous.seq >= raw.seq) return w
+        // A reading cannot be newer than its arrival: a drone clock running ahead must not make data look fresher.
+        val p =
+            raw.copy(
+                measuredAtMs = minOf(raw.measuredAtMs, w.nowMs),
+                batteryMeasuredAtMs = minOf(raw.batteryMeasuredAtMs, w.nowMs),
+                videoFrame = raw.videoFrame?.let { it.copy(capturedAtMs = minOf(it.capturedAtMs, w.nowMs)) },
+            )
+        val lastRx = w.ground.receivedAtMs[p.droneId]
+        // First report after a gap: compare what the drone now says with what the ground had estimated.
+        val reconnect =
+            if (previous != null && lastRx != null && w.nowMs - lastRx >= World.RECONNECT_REPORT_AFTER_MS) {
+                val estimate =
+                    EpistemicPolicy
+                        .position(
+                            PositionReport(
+                                previous.position,
+                                previous.velocity,
+                                previous.measuredAtMs,
+                                previous.gnssFix,
+                                previous.lastGnssFixAtMs,
+                            ),
+                            p.measuredAtMs,
+                        ).bestValue ?: previous.position
+                Reconnect(p.droneId, lastRx, estimate, p.position, previous.batteryPct, p.batteryPct)
+            } else {
+                null
+            }
         return w.copy(
             ground =
                 w.ground.copy(
                     telemetry = w.ground.telemetry + (p.droneId to p),
                     receivedAtMs = w.ground.receivedAtMs + (p.droneId to w.nowMs),
+                    reconnects = w.ground.reconnects + listOfNotNull(reconnect),
+                    cards = withdrawFromLinkCards(w, p.droneId),
                 ),
         )
     }
+
+    /**
+     * A drone that reports again is no longer out of contact, so it leaves any open link-loss card;
+     * a card with no drones left closes. Without this, a card raised in the last tick of an outage
+     * kept saying "No link" after the link was back.
+     */
+    private fun withdrawFromLinkCards(
+        w: World,
+        droneId: DroneId,
+    ): List<DecisionCard> =
+        w.ground.cards.mapNotNull { card ->
+            if (!card.id.startsWith(LINK_CARD_PREFIX) || droneId !in card.droneIds) return@mapNotNull card
+            val remaining = card.droneIds - droneId
+            if (remaining.isEmpty()) null else linkCard(w, linkCardSince(card.id), linkCardCause(card.id), remaining, card.createdAtMs)
+        }
+
+    private fun droneNotesCancel(
+        w: World,
+        notice: CancelNotice,
+    ): World = w.copy(drones = w.drones.map { if (it.id == notice.droneId) it.copy(cancelled = it.cancelled + notice.commandId) else it })
 
     /** Drone-side guard: an expired command is refused even if it arrives, so it can never fire late. */
     private fun droneReceives(
@@ -268,8 +428,23 @@ internal object SimEngine {
         command: Command,
     ): World {
         val drone = w.drone(command.droneId)
+        // At most once: a duplicate or a retransmission gets the answer the first copy got, and nothing runs again.
+        if (command.id in drone.handled) {
+            val again = drone.handled.getValue(command.id)
+            return w.copy(
+                inFlight =
+                    w.inFlight +
+                        transmit(
+                            w,
+                            drone.id,
+                            CHANNEL_REPLY,
+                        ) { at -> CommandReply(at, drone.id, command.id, again == null, again) },
+            )
+        }
         val refusal =
             when {
+                command.status == CommandStatus.Cancelled || command.id in drone.cancelled ->
+                    "Cancelled by the operator; the drone refused it."
                 w.nowMs >= command.expiresAtMs -> "Arrived after its 20 s expiry; the drone refused it."
                 (command.kind == CommandKind.ResumeRoute || command.kind == CommandKind.UploadRoute) &&
                     drone.batteryPct < Scenario.LOW_BATTERY_PCT ->
@@ -277,9 +452,23 @@ internal object SimEngine {
                 command.kind == CommandKind.UploadRoute -> routeRefusal(command.route.orEmpty(), w.map.geofence)
                 else -> null
             }
-        val reply = CommandReply(w.nowMs + w.latencyMs, command.id, accepted = refusal == null, reason = refusal)
-        val updated = if (refusal == null) execute(drone, command) else drone
-        return w.copy(drones = w.drones.map { if (it.id == updated.id) updated else it }, inFlight = w.inFlight + reply)
+        val updated =
+            (
+                if (refusal ==
+                    null
+                ) {
+                    execute(drone, command)
+                } else {
+                    drone
+                }
+            ).let { it.copy(handled = it.handled + (command.id to refusal)) }
+        val replies =
+            transmit(
+                w,
+                drone.id,
+                CHANNEL_REPLY,
+            ) { at -> CommandReply(at, drone.id, command.id, accepted = refusal == null, reason = refusal) }
+        return w.copy(drones = w.drones.map { if (it.id == updated.id) updated else it }, inFlight = w.inFlight + replies)
     }
 
     /** Drone-side route check: never fly a route that is empty or leaves the geofence. */
@@ -327,43 +516,128 @@ internal object SimEngine {
     // ---- decision cards ----
 
     private fun raiseCards(w: World): World {
-        val candidates = linkCards(w) + commandCards(w) + batteryCards(w)
+        val sensor = sensorCards(w)
+        val candidates = linkCards(w) + commandCards(w) + batteryCards(w) + sensor + listOfNotNull(reconnectCard(w))
         val fresh = candidates.filter { it.id !in w.ground.raisedCardKeys }
-        if (fresh.isEmpty()) return w
+        // A sensor card whose condition has cleared is withdrawn: it would otherwise keep reporting a fault that is gone.
+        val active = sensor.map { it.id }.toSet()
+        val kept = w.ground.cards.filter { c -> SENSOR_PREFIXES.none { c.id.startsWith(it) } || c.id in active }
+        if (fresh.isEmpty() && w.ground.reconnects.isEmpty() && kept.size == w.ground.cards.size) return w
         return w.copy(
             ground =
                 w.ground.copy(
-                    cards = w.ground.cards + fresh,
+                    cards = kept + fresh,
                     raisedCardKeys = w.ground.raisedCardKeys + fresh.map { it.id },
+                    reconnects = emptyList(),
                 ),
         )
     }
 
     /**
-     * One card per shared cause. Drones that went silent on the same tick lost the same link, so they
-     * share one card, keyed by that tick, with group actions plus per-drone actions.
+     * "While you were disconnected": one non-blocking card when drones report again after a gap.
+     * Uses only the drones' fresh reports (position, battery) and the ground's own command record.
+     */
+    private fun reconnectCard(w: World): DecisionCard? {
+        val back = w.ground.reconnects
+        if (back.isEmpty()) return null
+        val since = back.minOf { it.silentSinceMs }
+        val report =
+            ReconnectReport(
+                linkDownMs = w.nowMs - since,
+                drones =
+                    back.map { r ->
+                        val off = r.reported - r.estimate
+                        DroneReconnect(
+                            droneId = r.droneId,
+                            callsign = w.drone(r.droneId).callsign,
+                            driftM = off.length,
+                            driftDirection = if (off.length < DroneReconnect.DRIFT_NONE_BELOW_M) null else CompassPoint.of(headingOf(off)),
+                            batteryBeforePct = r.batteryBefore,
+                            batteryAfterPct = r.batteryAfter,
+                        )
+                    },
+                expired =
+                    w.ground.commands
+                        .filter { c -> c.status == CommandStatus.TimedOut && (c.resolvedAtMs ?: 0) >= since }
+                        .map { ExpiredCommand(it.droneId, w.drone(it.droneId).callsign, it.kind) },
+            )
+        return DecisionCard(
+            id = "reconnect-${w.nowMs}",
+            droneId = back.first().droneId,
+            droneIds = back.map { it.droneId },
+            severity = Severity.Info,
+            title = "While you were disconnected · link down ${formatMmSs(report.linkDownMs)}",
+            detail = plainText(report),
+            createdAtMs = w.nowMs,
+            choices = listOf(DecisionChoice.Dismiss),
+            reconnect = report,
+        )
+    }
+
+    /** Plain-text form of the report, for screen readers and logs. Derived from the fields, never parsed back. */
+    private fun plainText(report: ReconnectReport): String {
+        val lines =
+            report.drones.map { d ->
+                val where =
+                    d.driftDirection?.let { "${d.driftM.roundToInt()} m ${it.name} of its last estimate" } ?: "where estimated"
+                val delta = d.batteryChangePct.roundToInt()
+                val before = d.batteryBeforePct.roundToInt()
+                val after = d.batteryAfterPct.roundToInt()
+                "${d.callsign}: $where · battery $before % → $after % (${if (delta > 0) "+" else ""}$delta)"
+            }
+        val expired =
+            if (report.expired.isEmpty()) {
+                "No commands expired."
+            } else {
+                "Expired while down: " + report.expired.joinToString { "${it.callsign} ${it.kind.label}" }
+            }
+        return (lines + expired).joinToString("\n")
+    }
+
+    /**
+     * One card per shared cause. Every link outage records its cause ("all" links dropped, the relay went down, one
+     * drone's link failed), and a drone routed through a down relay inherits the relay's cause, so the relay and the
+     * drones that depend on it share one card while an unrelated failure at the same moment gets its own. A drone that
+     * went silent without a recorded cause (heavy packet loss) falls back to grouping by the tick it went silent.
      */
     private fun linkCards(w: World): List<DecisionCard> =
         w.drones
-            .mapNotNull { d -> w.ground.receivedAtMs[d.id]?.let { lastRx -> lastRx to d.id } }
-            .filter { (lastRx, _) -> w.nowMs - lastRx >= World.RECOVERY_CARD_AFTER_MS }
-            .groupBy({ it.first }, { it.second })
-            .map { (lastRx, ids) -> linkCard(w, lastRx, ids, createdAtMs = w.nowMs) }
+            .mapNotNull { d -> w.ground.receivedAtMs[d.id]?.let { lastRx -> Triple(d.id, lastRx, w.outageCause(d.id) ?: "rx$lastRx") } }
+            .filter { (_, lastRx, _) -> w.nowMs - lastRx >= World.RECOVERY_CARD_AFTER_MS }
+            .groupBy { it.third }
+            .map { (cause, members) -> linkCard(w, members.minOf { it.second }, cause, members.map { it.first }, createdAtMs = w.nowMs) }
 
     private val linkLossKinds = listOf(CommandKind.ReturnHome, CommandKind.HoldPosition, CommandKind.ResumeRoute)
 
-    private fun linkCardKey(lastRx: Long) = "link-$lastRx"
+    private const val LINK_CARD_PREFIX = "link-"
+
+    /** "link-<since>-<cause>": the cause keeps two simultaneous outages apart; the time rebuilds the text when a drone leaves. */
+    private fun linkCardKey(
+        sinceMs: Long,
+        cause: String,
+    ) = "$LINK_CARD_PREFIX$sinceMs-$cause"
+
+    private fun linkCardSince(id: String): Long = id.removePrefix(LINK_CARD_PREFIX).substringBefore("-").toLong()
+
+    private fun linkCardCause(id: String): String = id.removePrefix(LINK_CARD_PREFIX).substringAfter("-")
 
     /** Builds a link-loss card for [ids]: plain actions for one drone; group plus per-drone actions for several. */
     private fun linkCard(
         w: World,
         lastRx: Long,
+        cause: String,
         ids: List<DroneId>,
         createdAtMs: Long,
     ): DecisionCard {
         val since = "T+${formatMmSs(lastRx)}"
         val names = ids.map { w.drone(it).callsign }
         val single = ids.size == 1
+        // Name the relay when its outage is what cut the others off: that is the one thing to fix.
+        val relay =
+            w.relayId
+                ?.takeIf { r ->
+                    !single && r in ids && ids.any { it != r && w.link(it).viaRelay }
+                }?.let { w.drone(it).callsign }
         val choices =
             if (single) {
                 linkLossKinds.map { DecisionChoice.Issue(it) } + DecisionChoice.Dismiss
@@ -376,18 +650,89 @@ internal object SimEngine {
                     ids.zip(names).flatMap { (d, name) -> linkLossKinds.map { k -> DecisionChoice.IssueFor(d, name, k) } }
             }
         return DecisionCard(
-            id = linkCardKey(lastRx),
+            id = linkCardKey(lastRx, cause),
             droneId = ids.first(),
             droneIds = ids,
             severity = Severity.Critical,
-            title = if (single) "${names.first()}: no link since $since" else "No link to ${ids.size} drones since $since",
+            title =
+                when {
+                    single -> "${names.first()}: no link since $since"
+                    relay != null -> "Relay $relay down: no link to ${ids.size} drones since $since"
+                    else -> "No link to ${ids.size} drones since $since"
+                },
             detail =
                 (if (single) "Last telemetry at $since. " else "${names.joinToString()}: last telemetry at $since. ") +
+                    (if (relay != null) "${(names - relay).joinToString()} route through $relay. " else "") +
                     "Each drone keeps its last mode until the link returns. Commands queue now and expire after 20 s.",
             createdAtMs = createdAtMs,
             choices = choices,
         )
     }
+
+    private val SENSOR_PREFIXES = listOf("gnss-", "sensor-battery-", "camera-")
+
+    /** How long a sensor fault must last, with the link fine, before it becomes a card. */
+    private const val SENSOR_CARD_AFTER_MS = 5_000L
+
+    /**
+     * Faults inside one drone while its link works: what the ground can see in fresh telemetry. One card per drone and
+     * fault (independent causes stay separate). Area jamming is shown in the top bar, so it raises no per-drone GNSS card.
+     */
+    private fun sensorCards(w: World): List<DecisionCard> =
+        w.ground.telemetry.values.flatMap { p ->
+            val rx = w.ground.receivedAtMs[p.droneId] ?: return@flatMap emptyList()
+            if (w.nowMs - rx >= EpistemicPolicy.VERIFIED_MAX_AGE_MS) return@flatMap emptyList()
+            val name = w.drone(p.droneId).callsign
+            val frame = p.videoFrame
+            listOfNotNull(
+                if (!p.gnssFix && !w.gnssJammed && w.nowMs - p.lastGnssFixAtMs >= SENSOR_CARD_AFTER_MS) {
+                    DecisionCard(
+                        id = "gnss-${p.droneId.number}-${p.lastGnssFixAtMs}",
+                        droneId = p.droneId,
+                        severity = Severity.Warning,
+                        title = "$name: GNSS lost, link fine",
+                        detail = "Position is estimated from inertial sensors and drifts. Hold keeps it near its last fix.",
+                        createdAtMs = w.nowMs,
+                        choices =
+                            listOf(
+                                DecisionChoice.Issue(CommandKind.HoldPosition),
+                                DecisionChoice.Issue(CommandKind.ReturnHome),
+                                DecisionChoice.Dismiss,
+                            ),
+                    )
+                } else {
+                    null
+                },
+                if (w.nowMs - p.batteryMeasuredAtMs >= SENSOR_CARD_AFTER_MS * 2) {
+                    DecisionCard(
+                        id = "sensor-battery-${p.droneId.number}-${p.batteryMeasuredAtMs}",
+                        droneId = p.droneId,
+                        severity = Severity.Warning,
+                        title = "$name: battery reading stuck",
+                        detail = "Last reading ${p.batteryPct.roundToInt()} % at T+${formatMmSs(
+                            p.batteryMeasuredAtMs,
+                        )}. The link is fine, so the sensor stopped updating.",
+                        createdAtMs = w.nowMs,
+                        choices = listOf(DecisionChoice.Issue(CommandKind.ReturnHome), DecisionChoice.Dismiss),
+                    )
+                } else {
+                    null
+                },
+                if (frame != null && w.nowMs - frame.capturedAtMs >= SENSOR_CARD_AFTER_MS) {
+                    DecisionCard(
+                        id = "camera-${p.droneId.number}-${frame.capturedAtMs}",
+                        droneId = p.droneId,
+                        severity = Severity.Info,
+                        title = "$name: camera feed stopped",
+                        detail = "Last frame at T+${formatMmSs(frame.capturedAtMs)}. Telemetry is still live.",
+                        createdAtMs = w.nowMs,
+                        choices = listOf(DecisionChoice.Dismiss),
+                    )
+                } else {
+                    null
+                },
+            )
+        }
 
     private fun commandCards(w: World): List<DecisionCard> =
         w.ground.commands

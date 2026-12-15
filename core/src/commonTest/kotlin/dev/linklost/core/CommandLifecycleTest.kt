@@ -4,6 +4,7 @@ import dev.linklost.core.command.CommandKind
 import dev.linklost.core.command.CommandLifecycle
 import dev.linklost.core.command.CommandStatus
 import dev.linklost.core.command.CommandStatus.Acknowledged
+import dev.linklost.core.command.CommandStatus.Cancelled
 import dev.linklost.core.command.CommandStatus.Failed
 import dev.linklost.core.command.CommandStatus.Queued
 import dev.linklost.core.command.CommandStatus.Sent
@@ -26,6 +27,7 @@ class CommandLifecycleTest {
             setOf(
                 Queued to Sent,
                 Queued to TimedOut,
+                Queued to Cancelled,
                 Sent to Acknowledged,
                 Sent to Failed,
                 Sent to TimedOut,
@@ -102,5 +104,27 @@ class CommandLifecycleTest {
             assertFalse(CommandLifecycle.canRetry(c))
             assertFailsWith<IllegalStateException> { CommandLifecycle.retry(c, "C9", 2_000) }
         }
+    }
+
+    @Test
+    fun onlyAQueuedCommandCanBeCancelledAndCancelledIsFinal() {
+        val cancelled = CommandLifecycle.markCancelled(queued, 1_500)
+        assertEquals(Cancelled, cancelled.status)
+        assertEquals(1_500L, cancelled.resolvedAtMs)
+        assertTrue(cancelled.status.isTerminal)
+        assertTrue(CommandLifecycle.canCancel(queued))
+        val acked = CommandLifecycle.markAcknowledged(sent, 1_300)
+        val failed = CommandLifecycle.markFailed(sent, 1_300, "refused")
+        val timedOut = CommandLifecycle.markTimedOut(queued, 21_000, "expired")
+        for (c in listOf(sent, acked, failed, timedOut, cancelled)) {
+            assertFalse(CommandLifecycle.canCancel(c), "${c.status} cannot be cancelled")
+            assertFailsWith<IllegalCommandTransition>("${c.status} -> Cancelled") { CommandLifecycle.markCancelled(c, 1_600) }
+        }
+        // A cancelled command can never be sent, acknowledged, failed, timed out or retried.
+        assertFailsWith<IllegalCommandTransition> { CommandLifecycle.markSent(cancelled, 1_600) }
+        assertFailsWith<IllegalCommandTransition> { CommandLifecycle.markAcknowledged(cancelled, 1_600) }
+        assertFailsWith<IllegalCommandTransition> { CommandLifecycle.markFailed(cancelled, 1_600, "x") }
+        assertFailsWith<IllegalCommandTransition> { CommandLifecycle.markTimedOut(cancelled, 1_600, "x") }
+        assertFalse(CommandLifecycle.canRetry(cancelled))
     }
 }

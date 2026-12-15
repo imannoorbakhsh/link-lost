@@ -28,6 +28,9 @@ internal object Noise {
 internal object Scenario {
     const val LOW_BATTERY_PCT = 25.0
 
+    /** The relay drone the others can route through. Nobody routes through it until a scenario says so. */
+    val RELAY = DroneId(2)
+
     private data class Plan(
         val callsign: String,
         val route: List<Vec2>,
@@ -41,6 +44,9 @@ internal object Scenario {
             Plan("Swift", listOf(Vec2(700.0, 1800.0), Vec2(1500.0, 2100.0), Vec2(1650.0, 1700.0), Vec2(900.0, 1550.0)), 67.0),
             Plan("Plover", listOf(Vec2(2600.0, 2000.0), Vec2(3500.0, 2500.0), Vec2(3600.0, 1900.0), Vec2(2900.0, 1700.0)), 24.0),
         )
+
+    /** Drone ids and callsigns, in roster order: what scenario targets refer to. */
+    val fleet: List<Pair<DroneId, String>> get() = plans.mapIndexed { i, plan -> DroneId(i + 1) to plan.callsign }
 
     val map: MissionMap by lazy {
         MissionMap(
@@ -87,8 +93,8 @@ internal object Scenario {
                         lastGnssFixAtMs = 0,
                     )
                 },
-            linkDownSinceMs = null,
-            linkRestoresAtMs = null,
+            links = plans.indices.associate { DroneId(it + 1) to DroneLink() },
+            relayId = RELAY,
             gnssJammedSinceMs = null,
             extraLatency = false,
             inFlight = emptyList(),

@@ -26,9 +26,12 @@ enum class CommandStatus {
     Acknowledged,
     TimedOut,
     Failed,
+
+    /** Withdrawn by the operator while still queued. It was never sent, and the drone refuses it if a copy arrives anyway. */
+    Cancelled,
     ;
 
-    val isTerminal: Boolean get() = this == Acknowledged || this == TimedOut || this == Failed
+    val isTerminal: Boolean get() = this == Acknowledged || this == TimedOut || this == Failed || this == Cancelled
 }
 
 /**
@@ -66,11 +69,13 @@ object CommandLifecycle {
 
     private val legal: Map<CommandStatus, Set<CommandStatus>> =
         mapOf(
-            CommandStatus.Queued to setOf(CommandStatus.Sent, CommandStatus.TimedOut),
+            // Cancel is only possible before sending: once Sent, the drone may already be executing it.
+            CommandStatus.Queued to setOf(CommandStatus.Sent, CommandStatus.TimedOut, CommandStatus.Cancelled),
             CommandStatus.Sent to setOf(CommandStatus.Acknowledged, CommandStatus.Failed, CommandStatus.TimedOut),
             CommandStatus.Acknowledged to emptySet(),
             CommandStatus.TimedOut to emptySet(),
             CommandStatus.Failed to emptySet(),
+            CommandStatus.Cancelled to emptySet(),
         )
 
     fun canTransition(
@@ -114,6 +119,16 @@ object CommandLifecycle {
         nowMs: Long,
         reason: String,
     ): Command = transition(command, CommandStatus.TimedOut, nowMs).copy(resolvedAtMs = nowMs, failureReason = reason)
+
+    fun markCancelled(
+        command: Command,
+        nowMs: Long,
+    ): Command = transition(command, CommandStatus.Cancelled, nowMs).copy(resolvedAtMs = nowMs, failureReason = CANCELLED_REASON)
+
+    /** Only a queued command can be cancelled: it has not left the ground station yet. */
+    fun canCancel(command: Command): Boolean = command.status == CommandStatus.Queued
+
+    const val CANCELLED_REASON = "Cancelled by the operator before it was sent."
 
     /** Queued and past its expiry: it must time out instead of being sent. Boundary is inclusive. */
     fun isExpired(

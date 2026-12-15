@@ -75,13 +75,23 @@ class ConsoleSimulation(
                             ),
                         headingDeg = EpistemicPolicy.classify(p?.headingDeg, at, w.nowMs),
                         altitudeM = EpistemicPolicy.classify(p?.altitudeM, at, w.nowMs),
-                        batteryPct = EpistemicPolicy.classify(p?.batteryPct, at, w.nowMs),
+                        // Each reading keeps its own time: a stuck battery sensor goes stale while the link is fine.
+                        batteryPct = EpistemicPolicy.classify(p?.batteryPct, p?.batteryMeasuredAtMs, w.nowMs),
                         mode = EpistemicPolicy.classify(p?.mode, at, w.nowMs),
                         gnssFix = EpistemicPolicy.classify(p?.gnssFix, at, w.nowMs),
                         route = w.ground.routes[d.id].orEmpty(),
                         nextWaypoint = EpistemicPolicy.classify(p?.waypointIndex, at, w.nowMs),
-                        video = EpistemicPolicy.classify(p?.let { VideoFrame(it.position, it.headingDeg, it.measuredAtMs) }, at, w.nowMs),
+                        video = EpistemicPolicy.classify(p?.videoFrame, p?.videoFrame?.capturedAtMs, w.nowMs),
                         lastReceivedAtMs = w.ground.receivedAtMs[d.id],
+                        link =
+                            DroneLinkView(
+                                uplinkUp = w.uplinkUp(d.id),
+                                downlinkUp = w.downlinkUp(d.id),
+                                viaRelay = w.link(d.id).viaRelay && w.relayId != d.id,
+                                isRelay = w.relayId == d.id,
+                                lossRate = w.link(d.id).lossRate,
+                                latencyMs = w.latencyMs(d.id),
+                            ),
                     )
                 },
             commands = w.ground.commands.takeLast(COMMAND_HISTORY),

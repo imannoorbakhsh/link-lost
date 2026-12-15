@@ -102,6 +102,34 @@ class SimulationTest {
         assertTrue(DecisionChoice.IssueFor(kestrel, "Kestrel", CommandKind.HoldPosition) in card.choices)
     }
 
+    @Test
+    fun noLinkCardSurvivesOnceTheDronesReportAgain() {
+        // A default 30 s drop: the 30 s card threshold is reached one tick before the link returns.
+        val sim = ConsoleSimulation()
+        sim.runUntil(5_000)
+        sim.dispatch(ConsoleAction.DropLink)
+        sim.tick()
+        var raised = false
+        while (!sim.snapshot.link.up) {
+            val cards = sim.tick().decisions
+            if (cards.any { it.id.startsWith("link-") }) raised = true
+        }
+        assertTrue(raised, "the card was raised while the link was down")
+        val back = sim.runUntil(sim.snapshot.nowMs + 1_000)
+        assertTrue(back.drones.all { it.position.kind == EpistemicKind.Verified }, "every drone reports again")
+        assertTrue(back.decisions.none { it.id.startsWith("link-") }, "no 'No link' card while every drone reports")
+    }
+
+    @Test
+    fun aDroneThatReportsAgainLeavesTheGroupedCard() {
+        val sim = ConsoleSimulation()
+        val card = groupedLinkCard(sim)
+        sim.dispatch(ConsoleAction.ResetChaos)
+        val back = sim.runUntil(sim.snapshot.nowMs + 1_000)
+        assertTrue(back.link.up)
+        assertTrue(back.decisions.none { it.id == card.id }, "all four reported, so the card closes")
+    }
+
     private fun groupedLinkCard(sim: ConsoleSimulation): DecisionCard {
         sim.runUntil(5_000)
         sim.dispatch(ConsoleAction.DropLink)
@@ -164,7 +192,9 @@ class SimulationTest {
         sim.runUntil(sim.snapshot.nowMs + 2_000) // link is back
         assertTrue(sim.snapshot.link.up)
         sim.dispatch(ConsoleAction.DropLink)
-        sim.runUntil(sim.snapshot.nowMs + 31_000)
+        sim.runUntil(sim.snapshot.nowMs + 25_000)
+        sim.dispatch(ConsoleAction.DropLink) // keep it down past the 30 s card
+        sim.runUntil(sim.snapshot.nowMs + 6_000)
         val second = sim.snapshot.decisions.filter { it.id.startsWith("link-") }
         assertEquals(1, second.size)
         assertNotEquals(first.id, second.single().id)
@@ -339,7 +369,8 @@ class SimulationTest {
         repeat(10) { w = SimEngine.step(w, listOf()) }
         val sent = CommandLifecycle.markSent(CommandLifecycle.create("C1", kestrel, CommandKind.HoldPosition, 0), 100)
         val timedOut = CommandLifecycle.markTimedOut(sent, 900, "no ack")
-        w = w.copy(ground = w.ground.copy(commands = listOf(timedOut)), inFlight = listOf(CommandReply(w.nowMs + 100, "C1", true, null)))
+        val lateAck = CommandReply(w.nowMs + 100, kestrel, "C1", true, null)
+        w = w.copy(ground = w.ground.copy(commands = listOf(timedOut)), inFlight = listOf(lateAck))
         w = SimEngine.step(w, listOf())
         assertEquals(
             CommandStatus.TimedOut,

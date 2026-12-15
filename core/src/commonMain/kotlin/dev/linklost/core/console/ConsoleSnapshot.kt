@@ -56,6 +56,9 @@ data class DroneView(
     val video: Epistemic<VideoFrame>,
     /** Sim time the last telemetry packet arrived at the ground station. */
     val lastReceivedAtMs: Long?,
+    /** This drone's own link: each direction separately, and whether it goes through the relay. */
+    val link: DroneLinkView =
+        DroneLinkView(uplinkUp = true, downlinkUp = true, viaRelay = false, isRelay = false, lossRate = 0.0, latencyMs = 0),
 )
 
 enum class Severity { Critical, Warning, Info }
@@ -72,7 +75,57 @@ data class DecisionCard(
     val choices: List<DecisionChoice>,
     /** Every drone sharing this card's cause. One entry unless the card is grouped. */
     val droneIds: List<DroneId> = listOf(droneId),
+    /** Structured content of a "While you were disconnected" card; null for every other card. [detail] is its plain-text form. */
+    val reconnect: ReconnectReport? = null,
 )
+
+/** What changed while the operator was blind. Built only from the drones' first reports after reconnecting. */
+data class ReconnectReport(
+    val linkDownMs: Long,
+    val drones: List<DroneReconnect>,
+    /** Commands that timed out while the link was down, oldest first. */
+    val expired: List<ExpiredCommand>,
+)
+
+data class DroneReconnect(
+    val droneId: DroneId,
+    val callsign: String,
+    /** Distance from the ground's last estimate to the position the drone now reports. */
+    val driftM: Double,
+    /** Direction of that drift; null when the drone is where it was estimated (under [DRIFT_NONE_BELOW_M]). */
+    val driftDirection: CompassPoint?,
+    val batteryBeforePct: Double,
+    val batteryAfterPct: Double,
+) {
+    val batteryChangePct: Double get() = batteryAfterPct - batteryBeforePct
+
+    companion object {
+        const val DRIFT_NONE_BELOW_M = 1.0
+    }
+}
+
+data class ExpiredCommand(
+    val droneId: DroneId,
+    val callsign: String,
+    val kind: CommandKind,
+)
+
+enum class CompassPoint {
+    N,
+    NE,
+    E,
+    SE,
+    S,
+    SW,
+    W,
+    NW,
+    ;
+
+    companion object {
+        /** Nearest of eight points for a heading in degrees (0 = north, clockwise). */
+        fun of(headingDeg: Double): CompassPoint = entries[(((headingDeg % 360.0 + 360.0) % 360.0 + 22.5) / 45.0).toInt() % 8]
+    }
+}
 
 /** One simulated downward-camera frame: where it was looking, which way was up, and when it was captured. */
 data class VideoFrame(
@@ -142,6 +195,11 @@ sealed interface ConsoleAction {
         val commandId: String,
     ) : ConsoleAction
 
+    /** Withdraws a command that is still queued. A command that was already sent cannot be cancelled; this is then a no-op. */
+    data class CancelCommand(
+        val commandId: String,
+    ) : ConsoleAction
+
     data class ResolveDecision(
         val cardId: String,
         val choice: DecisionChoice,
@@ -158,8 +216,13 @@ sealed interface ConsoleAction {
         val enabled: Boolean,
     ) : ConsoleAction
 
-    /** Clears every active chaos effect (link drop, jamming, latency). */
+    /** Clears every active chaos effect (link faults, jamming, latency, sensor faults). */
     data object ResetChaos : ConsoleAction
+
+    /** Applies one scripted fault now (scheduling is the caller's job; see [ScenarioRunner]). */
+    data class InjectFault(
+        val event: FaultEvent,
+    ) : ConsoleAction
 }
 
 object ChaosDefaults {
