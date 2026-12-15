@@ -6,11 +6,10 @@ import dev.linklost.core.epistemic.bestValue
 import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.Vec2
 
-/** Velocity worked out from positions the ground station received, and when that was last true. */
+/** Velocity worked out from positions the ground station received. */
 data class Motion(
     /** Metres per second, east (x) and north (y). */
     val velocity: Vec2,
-    val asOfMs: Long,
     /** The last verified position. The snapshot only holds the newest estimate, so the console remembers where the drone really was. */
     val lastFix: Vec2? = null,
 )
@@ -46,7 +45,7 @@ data class MotionTracker(
             val oldest = kept.first()
             val dtMs = at - oldest.atMs
             val fix = if (d.position is Epistemic.Verified) pos else motion[d.id]?.lastFix
-            if (dtMs >= MIN_SPAN_MS) nextMotion[d.id] = Motion((pos - oldest.position) * (1_000.0 / dtMs), at, fix)
+            if (dtMs >= MIN_SPAN_MS) nextMotion[d.id] = Motion((pos - oldest.position) * (1_000.0 / dtMs), fix)
         }
         return MotionTracker(nextSamples, nextMotion)
     }

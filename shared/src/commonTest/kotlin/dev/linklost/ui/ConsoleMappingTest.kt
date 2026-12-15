@@ -120,7 +120,7 @@ class ConsoleMappingTest {
 
     @Test
     fun groundSpeedIsOnlyAsTrustworthyAsThePosition() {
-        val motion = Motion(Vec2(3.0, 4.0), 0)
+        val motion = Motion(Vec2(3.0, 4.0))
         assertEquals(Epistemic.Verified(5.0, 9), groundSpeed(Epistemic.Verified(Vec2.ZERO, 9), motion))
         val estimated = groundSpeed(Epistemic.Extrapolated(Vec2.ZERO, 9, 40.0), motion)
         assertEquals(EpistemicKind.Extrapolated, estimated.kind)
@@ -131,7 +131,7 @@ class ConsoleMappingTest {
     @Test
     fun returnPlanMeasuresFromTheBelievedPositionToHome() {
         val home = base.map.home
-        val plan = returnPlan(droneAt(home + Vec2(300.0, 400.0)), base.map, Motion(Vec2(10.0, 0.0), 0))
+        val plan = returnPlan(droneAt(home + Vec2(300.0, 400.0)), base.map, Motion(Vec2(10.0, 0.0)))
         assertNotNull(plan)
         assertEquals(500.0, plan.distanceM, 1e-9)
         assertEquals(50, plan.seconds)
@@ -142,7 +142,7 @@ class ConsoleMappingTest {
     fun returnPlanLeavesOutTheTimeWhenTheDroneIsNotMoving() {
         val d = droneAt(base.map.home + Vec2(300.0, 400.0))
         assertNull(returnPlan(d, base.map, motion = null)?.seconds)
-        assertNull(returnPlan(d, base.map, Motion(Vec2(STILL_M_PER_S / 2, 0.0), 0))?.seconds)
+        assertNull(returnPlan(d, base.map, Motion(Vec2(STILL_M_PER_S / 2, 0.0)))?.seconds)
     }
 
     @Test

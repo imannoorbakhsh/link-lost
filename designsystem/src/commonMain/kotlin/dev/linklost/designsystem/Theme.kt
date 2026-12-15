@@ -76,7 +76,6 @@ data class Spacing(
 data class Strokes(
     val hairline: Dp,
     val regular: Dp,
-    val bold: Dp,
 )
 
 @Immutable
@@ -214,7 +213,6 @@ object Tokens {
 private val LocalPalette = staticCompositionLocalOf { GeneratedTokens.day }
 private val LocalDensityTokens = staticCompositionLocalOf { GeneratedTokens.desktop }
 private val LocalDensityMode = staticCompositionLocalOf { DensityMode.Desktop }
-private val LocalThemeMode = staticCompositionLocalOf { ThemeMode.Day }
 private val LocalTextStyles =
     staticCompositionLocalOf<TextStyles> { error("LinkLostTheme is missing: wrap content in LinkLostTheme { }") }
 
@@ -223,7 +221,6 @@ object LinkLost {
     val palette: Palette @Composable get() = LocalPalette.current
     val density: DensityTokens @Composable get() = LocalDensityTokens.current
     val densityMode: DensityMode @Composable get() = LocalDensityMode.current
-    val themeMode: ThemeMode @Composable get() = LocalThemeMode.current
     val text: TextStyles @Composable get() = LocalTextStyles.current
     val spacing: Spacing get() = Tokens.spacing
     val strokes: Strokes get() = Tokens.strokes
@@ -268,7 +265,6 @@ fun LinkLostTheme(
         LocalPalette provides Tokens.palette(theme),
         LocalDensityTokens provides Tokens.density(density),
         LocalDensityMode provides density,
-        LocalThemeMode provides theme,
         LocalTextStyles provides styles,
         content = content,
     )

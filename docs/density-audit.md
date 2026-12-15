@@ -10,7 +10,7 @@ the map canvas draws the same tokens in pixels. "Desktop" and "Glove" are the tw
 | Token | Value |
 | --- | --- |
 | `radius.sm` / `radius.md` | 4 / 8 dp |
-| `stroke.hairline` / `regular` / `bold` | 1 / 2 / 3 dp |
+| `stroke.hairline` / `regular` | 1 / 2 dp |
 | `space` | 4, 8, 12, 16, 24, 32 dp |
 | `type.small` / `body` / `title` | 12/16, 14/20, 16/24 sp (size / line height) |
 | Numeric | IBM Plex Mono Medium, 14/20 sp |

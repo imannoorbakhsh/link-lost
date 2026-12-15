@@ -63,7 +63,7 @@ class DataHonestyTest {
             val home = s.map.home
             setContent {
                 LinkLostTheme {
-                    ConsoleScreen(s, ConsoleUiState(introDismissed = true), {}, motion = mapOf(kestrel to Motion(Vec2(3.0, 4.0), 0)))
+                    ConsoleScreen(s, ConsoleUiState(introDismissed = true), {}, motion = mapOf(kestrel to Motion(Vec2(3.0, 4.0))))
                 }
             }
             val shown = texts()
@@ -79,7 +79,7 @@ class DataHonestyTest {
         runComposeUiTest {
             val s = unusual()
             val armed = ConsoleUiState(introDismissed = true, staged = StagedCommand(kestrel, CommandKind.ReturnHome))
-            setContent { LinkLostTheme { ConsoleScreen(s, armed, {}, motion = mapOf(kestrel to Motion(Vec2(0.0, -10.0), 0))) } }
+            setContent { LinkLostTheme { ConsoleScreen(s, armed, {}, motion = mapOf(kestrel to Motion(Vec2(0.0, -10.0)))) } }
             val shown = texts()
             assertTrue("1.2" in shown, "1 234 m home is 1.2 km: $shown")
             assertTrue("02:03" in shown, "1 234 m at 10 m/s is 123 s: $shown")

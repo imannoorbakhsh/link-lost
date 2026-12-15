@@ -347,4 +347,4 @@ stroke, rail widths, density (control height, gap, body text) and every text sty
 Plex Mono 500 are bundled: each extra weight is another font file in a web bundle that must load quickly, and 500 reads better than 400 at 12 sp on a dark map. The test pins both sides
 of each deviation, so adding the font (and removing the entry) or changing a weight fails the build until this note and the test agree.
 
-**In code, not in Figma:** the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, `stroke/regular` and `stroke/bold`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
+**In code, not in Figma:** the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, and `stroke/regular`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
