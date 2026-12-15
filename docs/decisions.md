@@ -144,3 +144,12 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   ("NO VIDEO · last frame mm:ss ago", no image at all). The panel border uses the same line style and colour as every other trust state.
 - GNSS jamming doesn't stop the feed (tested): video depends on the link, not on position.
 - The picture is a heading-up slice of the synthetic terrain under the drone. There's no reticle, crosshair or targeting overlay, by design.
+
+### Pointer and browser tests
+
+- `MapPointerTest` sends real touch input to the map canvas: tap selects a drone at its *current* position (after 15 s of flight),
+  tap adds a waypoint while editing, drag moves a waypoint, tap + Delete removes one.
+- The drag test **found a bug**: `detectDragGestures` reports the start *after* touch slop, so a quick drag began 20+ px from the waypoint,
+  missed it and panned the map. The map now hit-tests at the press (`awaitFirstDown`), then follows with `drag`.
+- `tools/web-smoke.mjs` loads the production wasm bundle in a real Chromium-based browser (Edge or Chrome via `playwright-core`; no
+  browser download): title marks a simulation, canvas mounts, two frames differ (it ticks), no console/page/HTTP errors. Not in CI yet.

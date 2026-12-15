@@ -1,8 +1,11 @@
 package dev.linklost.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -102,20 +106,34 @@ fun MissionMapView(
                     size = Size(it.width.toFloat(), it.height.toFloat())
                 }.semantics { contentDescription = mapDescription(snapshot) }
                 .pointerInput(Unit) {
-                    var dragging: Int? = null
-                    detectDragGestures(
-                        onDragStart = { start ->
-                            dragging = latestDraft?.takeUnless { it.reviewing }?.let { draftHit(start.x, start.y, target.toPx() / 2) }
-                            dragging?.let { latestOnPlan(UiIntent.PlanSelect(it)) }
-                        },
-                        onDragEnd = { dragging = null },
-                        onDragCancel = { dragging = null },
-                    ) { change, d ->
-                        val i = dragging
-                        if (i != null) {
-                            latestOnPlan(UiIntent.PlanMove(i, cam().toWorld(change.position.x, change.position.y, size.width, size.height)))
+                    // Hit-test at the PRESS, not where touch slop is crossed: a quick drag starts 20+ px away and
+                    // would otherwise miss the waypoint and pan the map (found by MapPointerTest).
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val hit =
+                            latestDraft?.takeUnless { it.reviewing }?.let {
+                                draftHit(
+                                    down.position.x,
+                                    down.position.y,
+                                    target.toPx() / 2,
+                                )
+                            }
+                        val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                        if (hit != null) {
+                            latestOnPlan(UiIntent.PlanSelect(hit))
+                            latestOnPlan(UiIntent.PlanMove(hit, cam().toWorld(slop.position.x, slop.position.y, size.width, size.height)))
+                            drag(slop.id) { c ->
+                                latestOnPlan(UiIntent.PlanMove(hit, cam().toWorld(c.position.x, c.position.y, size.width, size.height)))
+                                c.consume()
+                            }
                         } else {
-                            camera = cam().panBy(d.x, d.y)
+                            val first = slop.position - down.position
+                            camera = cam().panBy(first.x, first.y)
+                            drag(slop.id) { c ->
+                                val d = c.positionChange()
+                                camera = cam().panBy(d.x, d.y)
+                                c.consume()
+                            }
                         }
                     }
                 }.pointerInput(Unit) {
