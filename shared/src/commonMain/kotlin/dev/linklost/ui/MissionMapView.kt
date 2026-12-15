@@ -81,9 +81,6 @@ import kotlin.math.sin
 private const val GRID_M = 500.0
 private const val ZOOM_STEP = 1.4
 
-/** Below this speed a drone is treated as stationary and gets no velocity line. */
-private const val STILL_M_PER_S = 0.5
-
 /** Distance-ring steps in metres; three rings at 1x, 2x and 3x the largest step that fits. */
 private val RING_STEPS = listOf(50.0, 100.0, 250.0, 500.0, 1_000.0)
 
@@ -561,7 +558,7 @@ private class MapDrawContext(
             val labelTone =
                 when {
                     !prominent -> Tone.Muted
-                    kind == EpistemicKind.Verified && attention != null -> attention.style().tone
+                    kind == EpistemicKind.Verified && attention != null -> if (attention == Severity.Critical) Tone.Danger else Tone.Warn
                     else -> style.tone
                 }
             MapLabel(

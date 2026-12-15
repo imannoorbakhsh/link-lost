@@ -2,11 +2,14 @@ package dev.linklost.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,151 +22,150 @@ import androidx.compose.ui.semantics.semantics
 import dev.linklost.core.command.Command
 import dev.linklost.core.command.CommandKind
 import dev.linklost.core.command.CommandLifecycle
-import dev.linklost.core.command.CommandStatus
 import dev.linklost.core.console.ConsoleSnapshot
 import dev.linklost.core.console.DroneView
-import dev.linklost.core.model.formatMmSs
 import dev.linklost.designsystem.CommandButton
 import dev.linklost.designsystem.CommandStatusBadge
-import dev.linklost.designsystem.DensityMode
-import dev.linklost.designsystem.Emphasis
-import dev.linklost.designsystem.LineStyle
 import dev.linklost.designsystem.LinkLost
 import dev.linklost.designsystem.LlButton
 import dev.linklost.designsystem.LlText
-import dev.linklost.designsystem.SlideToCommit
+import dev.linklost.designsystem.Progress
+import dev.linklost.designsystem.ProgressText
 import dev.linklost.designsystem.TextRole
 import dev.linklost.designsystem.Tone
-import dev.linklost.designsystem.styledOutline
+import dev.linklost.designsystem.style
 
 /**
- * The time that matters for a command's current state, in words: how long a queued command has before it expires,
- * how long a sent one has before it times out, how long ago a finished one finished. Pure, so it is unit tested.
- */
-fun commandDeadline(
-    c: Command,
-    nowMs: Long,
-): String? {
-    fun secondsUntil(atMs: Long) = ((atMs - nowMs + 999) / 1_000).coerceAtLeast(0)
-    return when (c.status) {
-        CommandStatus.Queued -> "expires in ${secondsUntil(c.expiresAtMs)} s"
-        CommandStatus.Sent -> c.sentAtMs?.let { "${secondsUntil(it + CommandLifecycle.ACK_TIMEOUT_MS)} s left for the reply" }
-        else -> c.resolvedAtMs?.let { "${formatMmSs(nowMs - it)} ago" }
-    }
-}
-
-/**
- * Commands for the selected drone and what became of them, in one place that never scrolls out of view.
- * Desktop: a button stages the command, Shift+Enter or Confirm sends it. Glove: the slide is the confirmation.
- * While a command of the same kind is queued or sent, its control is disabled: a duplicate would only queue behind it.
+ * Commands for the selected drone and what became of them, pinned to the bottom of the right rail so they never scroll
+ * out of view. A button only arms the command; the review panel sends it (a button on desktop, a slide with gloves).
+ * While a command of the same kind is queued or sent its button is disabled: a duplicate would only queue behind it.
  */
 @Composable
-fun CommandDock(
+internal fun CommandDock(
     s: ConsoleSnapshot,
     ui: ConsoleUiState,
     onIntent: (UiIntent) -> Unit,
     modifier: Modifier = Modifier,
+    /** Narrow windows stack the buttons, each with its own status under it. */
+    stacked: Boolean = false,
 ) {
-    val palette = LinkLost.palette
     val d = ui.selected?.let(s::drone)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(palette.surface)
+    Column(modifier.fillMaxWidth().background(LinkLost.palette.elevated).testTag("command-dock")) {
+        Box(Modifier.fillMaxWidth().height(LinkLost.strokes.hairline).background(LinkLost.palette.line))
+        Column(
             // Scrollable only so a very small window can still reach everything; at normal sizes it fits.
-            .verticalScroll(rememberScrollState())
-            .padding(LinkLost.density.padding)
-            .testTag("command-dock"),
-        verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm),
-            itemVerticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(LinkLost.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm),
         ) {
-            LlText("Commands", role = TextRole.Label, tone = Tone.Muted)
-            if (d != null) LlText("${d.id.number} ${d.callsign}", role = TextRole.BodyStrong)
-            if (!s.link.up) LlText("No link: commands queue and expire after 20 s.", role = TextRole.Small, tone = Tone.Warn)
-        }
-        if (d == null) {
-            LlText("Select a drone (keys 1–4) to command it.", role = TextRole.Small, tone = Tone.Muted)
-            return@Column
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Three side by side when there is room; stacked in a narrow window so every status stays one line wide.
-            val sideBySide = maxWidth >= LinkLost.layout.railAct * 2
-            if (sideBySide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
-                    CommandKind.operatorActions.forEach { kind -> CommandControl(s, d, kind, ui, onIntent, Modifier.weight(1f)) }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
-                    CommandKind.operatorActions.forEach { kind -> CommandControl(s, d, kind, ui, onIntent, Modifier.fillMaxWidth()) }
-                }
+            if (d == null) {
+                LlText("Command", role = TextRole.Label, tone = Tone.Muted)
+                LlText("Select a drone (keys 1–${s.drones.size}) to command it.", role = TextRole.Small, tone = Tone.Muted)
+                return@Column
             }
-        }
-        val staged = ui.staged
-        if (staged != null && staged.droneId == d.id && ui.density == DensityMode.Desktop) {
-            StagedConfirm(staged.kind, d.callsign, onIntent)
+            if (stacked) StackedCommands(s, d, onIntent) else CommandRow(s, d, onIntent)
         }
     }
 }
 
+/**
+ * Status above, buttons below: the buttons are pinned to the bottom edge, so they never move when a status or a Cancel
+ * button appears over them.
+ */
 @Composable
-private fun CommandControl(
+private fun CommandRow(
     s: ConsoleSnapshot,
     d: DroneView,
-    kind: CommandKind,
-    ui: ConsoleUiState,
     onIntent: (UiIntent) -> Unit,
-    modifier: Modifier,
 ) {
-    val last = s.commands.lastOrNull { it.droneId == d.id && it.kind == kind }
-    val pending = s.commands.isPending(d.id, kind)
-    val deadline = last?.let { commandDeadline(it, s.nowMs) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
-        if (ui.density == DensityMode.Glove) {
-            SlideToCommit(kind.label.lowercase(), { onIntent(UiIntent.IssueNow(kind)) }, enabled = !pending)
-            if (last != null) CommandStatusBadge(kind.label, last.status, deadline)
-        } else {
-            CommandButton(kind.label, last?.status, { onIntent(UiIntent.Stage(kind)) }, enabled = !pending, deadline = deadline)
+    // Everything still in flight; otherwise the last thing that happened.
+    val own = s.commands.filter { it.droneId == d.id && it.kind in CommandKind.operatorActions }
+    val shown = own.filter { !it.status.isTerminal }.ifEmpty { listOfNotNull(own.lastOrNull()) }
+    if (shown.isEmpty()) StatusLine { DockTitle(d) }
+    shown.forEach { c ->
+        StatusLine {
+            CommandStatusBadge(
+                c.kind.label,
+                c.style(),
+                commandDeadline(c, s.nowMs),
+                title = c.kind.shortLabel,
+                modifier = Modifier.weight(1f),
+            )
+            if (CommandLifecycle.canCancel(c)) CancelButton(c, d, onIntent)
         }
-        // Only a queued command can be withdrawn; once sent, the drone may already be acting on it.
-        if (last != null && CommandLifecycle.canCancel(last)) {
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
+        CommandKind.operatorActions.forEach { kind ->
             LlButton(
-                "Cancel",
-                { onIntent(UiIntent.CancelCommand(last.id)) },
-                Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = "Cancel queued ${kind.label} for ${d.callsign}" }
-                    .testTag("cancel-${kind.label}"),
+                kind.shortLabel,
+                { onIntent(UiIntent.Stage(kind)) },
+                Modifier.weight(1f).testTag("command-${kind.label}"),
+                enabled = !s.commands.isPending(d.id, kind),
+                spoken = kind.label,
             )
         }
     }
 }
 
 @Composable
-private fun StagedConfirm(
-    kind: CommandKind,
-    callsign: String,
+private fun StatusLine(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = LinkLost.density.minTarget),
+        horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** Which drone the buttons act on, and whether a command would go out now or wait. */
+@Composable
+private fun DockTitle(d: DroneView) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm), itemVerticalAlignment = Alignment.CenterVertically) {
+        LlText("Command · Drone ${d.id.number}", role = TextRole.Label, tone = Tone.Muted, maxLines = 1)
+        ProgressText(
+            if (d.reachable) {
+                Progress("Link up · sends at once")
+            } else {
+                Progress("No link · queues for", CommandLifecycle.QUEUE_EXPIRY_MS / 1_000)
+            },
+        )
+    }
+}
+
+@Composable
+private fun StackedCommands(
+    s: ConsoleSnapshot,
+    d: DroneView,
     onIntent: (UiIntent) -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .styledOutline(LinkLost.palette.accent, LinkLost.strokes.hairline, LinkLost.radii.md, LineStyle.Dashed)
-            .padding(LinkLost.density.padding)
-            .testTag("staged-confirm"),
-        verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
-    ) {
-        LlText("Confirm: ${kind.label} → $callsign", role = TextRole.BodyStrong)
-        Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.density.gap)) {
-            LlButton(
-                "Confirm (Shift+Enter)",
-                { onIntent(UiIntent.ConfirmStaged) },
-                emphasis = Emphasis.Primary,
-                modifier = Modifier.testTag("confirm-staged"),
-            )
-            LlButton("Cancel (Esc)", { onIntent(UiIntent.Cancel) })
-        }
+    DockTitle(d)
+    CommandKind.operatorActions.forEach { kind ->
+        val last = s.commands.lastOrNull { it.droneId == d.id && it.kind == kind }
+        CommandButton(
+            kind.label,
+            last?.status,
+            { onIntent(UiIntent.Stage(kind)) },
+            Modifier.fillMaxWidth(),
+            enabled = !s.commands.isPending(d.id, kind),
+            deadline = last?.let { commandDeadline(it, s.nowMs) },
+            statusStyle = last?.style(),
+        )
+        if (last != null && CommandLifecycle.canCancel(last)) CancelButton(last, d, onIntent, Modifier.fillMaxWidth())
     }
+}
+
+/** Only a queued command can be withdrawn; once sent, the drone may already be acting on it. */
+@Composable
+private fun CancelButton(
+    c: Command,
+    d: DroneView,
+    onIntent: (UiIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LlButton(
+        "Cancel",
+        { onIntent(UiIntent.CancelCommand(c.id)) },
+        modifier
+            .semantics { contentDescription = "Cancel queued ${c.kind.label} for ${d.callsign}" }
+            .testTag("cancel-${c.kind.label}"),
+    )
 }

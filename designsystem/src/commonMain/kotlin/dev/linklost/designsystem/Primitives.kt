@@ -1,17 +1,16 @@
 package dev.linklost.designsystem
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,13 +35,20 @@ fun LlText(
     maxLines: Int = Int.MAX_VALUE,
     strikethrough: Boolean = false,
     align: TextAlign = TextAlign.Start,
+    /** What a screen reader says instead of [text], when the short form on screen needs its context. */
+    spoken: String = text,
 ) {
     val style = LinkLost.text.of(role)
     // Labels are uppercase on screen only; screen readers and tests get the original words (uppercase is often spelled out).
     val label = role == TextRole.Label
     BasicText(
         text = if (label) text.uppercase() else text,
-        modifier = if (label) modifier.clearAndSetSemantics { this.text = AnnotatedString(text) } else modifier,
+        modifier =
+            if (label || spoken != text) {
+                modifier.clearAndSetSemantics { if (spoken.isNotEmpty()) this.text = AnnotatedString(spoken) }
+            } else {
+                modifier
+            },
         style =
             style.copy(
                 color = LinkLost.palette.color(tone),
@@ -89,8 +95,9 @@ fun Modifier.styledOutline(
     }
 
 /**
- * Everything clickable goes through here: enforces the density's minimum target size and draws a
- * visible focus ring (accent, bold stroke) for keyboard users.
+ * Everything clickable goes through here: enforces the density's minimum target size and draws the keyboard focus ring,
+ * 2 px of accent with a dark or light line inside it. The inner line keeps the ring visible on an accent-filled button,
+ * and drawing both inside the bounds keeps it from being clipped by a scrolling rail.
  */
 @Composable
 fun Modifier.interactive(
@@ -104,11 +111,30 @@ fun Modifier.interactive(
     val focused by source.collectIsFocusedAsState()
     val target = LinkLost.density.minTarget
     val ring = LinkLost.palette.accent
+    val gap = LinkLost.palette.onAccent
+    val stroke = LinkLost.strokes
+    val radius = LinkLost.radii.md
     return this
         .defaultMinSize(minWidth = target, minHeight = target)
         .then(
             if (focused) {
-                Modifier.border(LinkLost.strokes.bold, ring, RoundedCornerShape(LinkLost.radii.md))
+                Modifier.drawWithContent {
+                    drawContent()
+
+                    fun ring(
+                        color: Color,
+                        inset: Float,
+                        width: Float,
+                    ) = drawRoundRect(
+                        color,
+                        Offset(inset + width / 2, inset + width / 2),
+                        Size(size.width - 2 * inset - width, size.height - 2 * inset - width),
+                        CornerRadius(radius.toPx()),
+                        Stroke(width),
+                    )
+                    ring(ring, 0f, stroke.regular.toPx())
+                    ring(gap, stroke.regular.toPx(), stroke.hairline.toPx())
+                }
             } else {
                 Modifier
             },

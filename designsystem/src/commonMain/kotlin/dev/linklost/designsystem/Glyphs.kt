@@ -16,10 +16,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /**
- * The single icon style: 24-unit grid, 2-unit round-capped strokes, no fills.
+ * The single icon style: 24-unit grid, 2-unit round-capped strokes, no fills except [Glyph.Verified].
  * Decorative by default; the text next to an icon carries the meaning for screen readers.
  */
 enum class Glyph {
+    /** Filled, unlike every other glyph: the only state that needs no second look. */
+    Verified,
+    Stale,
     Check,
     Clock,
     Estimate,
@@ -46,15 +49,18 @@ fun GlyphIcon(
     glyph: Glyph,
     tone: Tone,
     modifier: Modifier = Modifier,
-    size: Dp = LinkLost.density.icon,
+    size: Dp = LinkLost.layout.icon,
 ) {
     val color = LinkLost.palette.color(tone)
-    Canvas(modifier.size(size)) { drawGlyph(glyph, color) }
+    val cutout = LinkLost.palette.surface
+    Canvas(modifier.size(size)) { drawGlyph(glyph, color, cutout) }
 }
 
 fun DrawScope.drawGlyph(
     glyph: Glyph,
     color: Color,
+    /** The surface behind the glyph: what shows through the tick of [Glyph.Verified]. */
+    cutout: Color,
 ) {
     val u = size.minDimension / 24f
     val stroke = Stroke(width = 2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -93,9 +99,34 @@ fun DrawScope.drawGlyph(
             circle(9f)
             poly(12f to 7f, 12f to 12f, 15.5f to 14f)
         }
+        Glyph.Verified -> {
+            drawCircle(color, 10.5f * u, p(12f, 12f))
+            val tick = Path()
+            tick.moveTo(7f * u, 12.5f * u)
+            tick.lineTo(10.7f * u, 16f * u)
+            tick.lineTo(17f * u, 8.5f * u)
+            drawPath(tick, cutout, style = Stroke(3f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        Glyph.Stale ->
+            drawCircle(
+                color,
+                9f * u,
+                p(12f, 12f),
+                style =
+                    Stroke(
+                        3f * u,
+                        pathEffect =
+                            PathEffect.dashPathEffect(
+                                floatArrayOf(
+                                    4.2f * u,
+                                    2.9f * u,
+                                ),
+                            ),
+                    ),
+            )
         Glyph.Estimate -> {
-            circle(9f, effect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 3f * u)))
-            circle(1.5f)
+            circle(10f, effect = PathEffect.dashPathEffect(floatArrayOf(1.2f * u, 4f * u)))
+            poly(7.5f to 15.5f, 12f to 8f, 16.5f to 15.5f)
         }
         Glyph.Battery -> {
             poly(4f to 8f, 18f to 8f, 18f to 16f, 4f to 16f, 4f to 8f)

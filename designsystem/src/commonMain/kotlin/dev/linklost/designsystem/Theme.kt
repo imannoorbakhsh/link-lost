@@ -33,7 +33,7 @@ data class Palette(
     val surface: Color,
     /** Step 2: cards and controls that sit on a panel (decision cards, drone rows, the command dock, the map legend). */
     val elevated: Color,
-    /** The selected row. Always paired with a bold outline and the word "Selected". */
+    /** The selected row. Always paired with an accent outline. */
     val selected: Color,
     val text: Color,
     val muted: Color,
@@ -93,10 +93,22 @@ data class LayoutTokens(
     /** Right rail, "act": decisions, review and commands. */
     val railAct: Dp,
     val topBar: Dp,
-    /** Telemetry label column, so values line up under each other. */
-    val labelColumn: Dp,
-    /** Label column of the Situation block ("Current:", "Estimated:", "Next:"), so the answers line up. */
-    val statusColumn: Dp,
+    /** From this window width the status strip centres clock, link and GNSS; below it the strip wraps. */
+    val stripBreakpoint: Dp,
+    val stripButton: Dp,
+    val icon: Dp,
+    /** Space inside a chip before and after its glyph. */
+    val chipPad: Dp,
+    /** Number plus unit at the end of a trust line; fixed, so a ticking value never moves anything. */
+    val valueSlot: Dp,
+    /** A roster row always keeps this much room for the drone's command. */
+    val commandSlot: Dp,
+    /** "D1" column of the reconnect table. */
+    val nameColumn: Dp,
+    /** Chip column of the trust key. */
+    val keyColumn: Dp,
+    /** Chip column of "What happens next"; fits the widest command state. */
+    val stepColumn: Dp,
 )
 
 @Immutable
@@ -111,7 +123,7 @@ data class TypeScale(
     /** Field labels: rendered uppercase and muted, above or beside a value. */
     val label: TypeSize,
     val body: TypeSize,
-    /** Values under a label: semi-bold with tabular figures, so digits line up and do not jitter. */
+    /** Numbers: monospaced, so digits line up and do not jitter. */
     val value: TypeSize,
     val title: TypeSize,
     /** The one headline of the right rail. Nothing else on the screen is this large. */
@@ -122,12 +134,11 @@ data class TypeScale(
 data class DensityTokens(
     val minTarget: Dp,
     val gap: Dp,
-    val icon: Dp,
     val padding: Dp,
 )
 
 /** Uppercase labels need a little tracking to stay readable at 12 sp. */
-private const val LABEL_TRACKING = 0.04
+private const val LABEL_TRACKING = 0.06
 
 enum class ThemeMode { Day, Night }
 
@@ -163,15 +174,19 @@ data class TextStyles(
     val body: TextStyle,
     val bodyStrong: TextStyle,
     val title: TextStyle,
-    /** Tabular figures (monospaced) so changing numbers do not jitter. */
-    val numeric: TextStyle,
     /** Uppercase, slightly tracked field label. [LlText] uppercases it on screen and keeps the original words for accessibility. */
     val label: TextStyle,
-    /** Semi-bold value with tabular figures (OpenType `tnum`), for numbers read at a glance. */
+    /** Every number the operator reads: monospaced, so changing digits do not jitter. */
     val value: TextStyle,
+    /** Units, and numbers inside small text. */
+    val valueSmall: TextStyle,
+    /** Button text: one step larger in glove density. */
+    val control: TextStyle,
+    val focal: TextStyle,
+    val focalValue: TextStyle,
 )
 
-enum class TextRole { Small, Body, BodyStrong, Title, Numeric, Label, Value }
+enum class TextRole { Small, Body, BodyStrong, Title, Label, Value, ValueSmall, Control, Focal, FocalValue }
 
 fun TextStyles.of(role: TextRole): TextStyle =
     when (role) {
@@ -179,9 +194,12 @@ fun TextStyles.of(role: TextRole): TextStyle =
         TextRole.Body -> body
         TextRole.BodyStrong -> bodyStrong
         TextRole.Title -> title
-        TextRole.Numeric -> numeric
         TextRole.Label -> label
         TextRole.Value -> value
+        TextRole.ValueSmall -> valueSmall
+        TextRole.Control -> control
+        TextRole.Focal -> focal
+        TextRole.FocalValue -> focalValue
     }
 
 object Tokens {
@@ -230,47 +248,23 @@ fun LinkLostTheme(
     val mono = FontFamily(Font(Res.font.plex_mono_medium, FontWeight.Medium))
     val scale = Tokens.typeScale
     val styles =
-        remember(sans, mono) {
+        remember(sans, mono, density) {
+            fun TypeSize.sans(weight: FontWeight = FontWeight.Normal) =
+                TextStyle(fontFamily = sans, fontWeight = weight, fontSize = size, lineHeight = lineHeight)
+
+            fun TypeSize.mono() = TextStyle(fontFamily = mono, fontWeight = FontWeight.Medium, fontSize = size, lineHeight = lineHeight)
+
             TextStyles(
-                small = TextStyle(fontFamily = sans, fontSize = scale.small.size, lineHeight = scale.small.lineHeight),
-                body = TextStyle(fontFamily = sans, fontSize = scale.body.size, lineHeight = scale.body.lineHeight),
-                bodyStrong =
-                    TextStyle(
-                        fontFamily = sans,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = scale.body.size,
-                        lineHeight = scale.body.lineHeight,
-                    ),
-                title =
-                    TextStyle(
-                        fontFamily = sans,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = scale.title.size,
-                        lineHeight = scale.title.lineHeight,
-                    ),
-                numeric =
-                    TextStyle(
-                        fontFamily = mono,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = scale.body.size,
-                        lineHeight = scale.body.lineHeight,
-                    ),
-                label =
-                    TextStyle(
-                        fontFamily = sans,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = scale.label.size,
-                        lineHeight = scale.label.lineHeight,
-                        letterSpacing = LABEL_TRACKING.em,
-                    ),
-                value =
-                    TextStyle(
-                        fontFamily = sans,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = scale.value.size,
-                        lineHeight = scale.value.lineHeight,
-                        fontFeatureSettings = "tnum",
-                    ),
+                small = scale.small.sans(),
+                body = scale.body.sans(),
+                bodyStrong = scale.body.sans(FontWeight.SemiBold),
+                title = scale.title.sans(FontWeight.SemiBold),
+                label = scale.label.sans(FontWeight.SemiBold).copy(letterSpacing = LABEL_TRACKING.em),
+                value = scale.value.mono(),
+                valueSmall = scale.small.mono(),
+                control = (if (density == DensityMode.Glove) scale.title else scale.body).sans(FontWeight.SemiBold),
+                focal = scale.focal.sans(FontWeight.SemiBold),
+                focalValue = scale.focal.mono(),
             )
         }
     CompositionLocalProvider(

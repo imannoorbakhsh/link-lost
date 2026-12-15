@@ -29,10 +29,12 @@ import dev.linklost.core.epistemic.kind
 import dev.linklost.core.model.MissionMap
 import dev.linklost.core.model.Vec2
 import dev.linklost.core.model.formatMmSs
-import dev.linklost.designsystem.GlyphIcon
 import dev.linklost.designsystem.LinkLost
 import dev.linklost.designsystem.LlText
+import dev.linklost.designsystem.Reading
+import dev.linklost.designsystem.StateChip
 import dev.linklost.designsystem.TextRole
+import dev.linklost.designsystem.ageMeasure
 import dev.linklost.designsystem.color
 import dev.linklost.designsystem.scrim
 import dev.linklost.designsystem.style
@@ -68,19 +70,30 @@ fun VideoPanel(
     map: MissionMap,
     nowMs: Long,
     modifier: Modifier = Modifier,
+    caption: String? = null,
 ) {
     val palette = LinkLost.palette
     val style = video.kind.style()
     val state = videoStateText(video, nowMs)
     val frame = video.bestValue.takeIf { video.kind != EpistemicKind.Lost }
-    Column(modifier.fillMaxWidth().testTag("video-panel"), verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs)) {
+    Column(modifier.fillMaxWidth().testTag("video-panel"), verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.sm)) {
+        if (caption != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LlText(caption, Modifier.weight(1f), TextRole.Small, maxLines = 1)
+                video.ageMs(nowMs)?.let { Reading(ageMeasure(it), small = true) }
+            }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .background(palette.bg)
-                .styledOutline(palette.color(style.tone), LinkLost.strokes.hairline, LinkLost.radii.sm, style.line)
-                .semantics { contentDescription = "Camera: $state" },
+                .background(palette.map)
+                .styledOutline(
+                    if (video.kind == EpistemicKind.Verified) palette.line else palette.color(style.tone),
+                    LinkLost.strokes.hairline,
+                    LinkLost.radii.md,
+                    style.line,
+                ).semantics { contentDescription = "Camera: $state" },
         ) {
             if (frame != null) {
                 val hairline = LinkLost.strokes.hairline
@@ -102,14 +115,23 @@ fun VideoPanel(
                     if (video.kind != EpistemicKind.Verified) drawRect(palette.scrim())
                 }
             }
-            Row(
-                Modifier.align(Alignment.TopStart).background(palette.surface).padding(LinkLost.spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlyphIcon(style.glyph, style.tone)
-                LlText(state, role = TextRole.Small, tone = style.tone, modifier = Modifier.testTag("video-state"))
-            }
+            StateChip(
+                style,
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(LinkLost.spacing.sm)
+                    .background(palette.map)
+                    .testTag("video-state"),
+                word =
+                    if (video.kind == EpistemicKind.Lost) {
+                        "No video"
+                    } else if (video.kind == EpistemicKind.Verified) {
+                        "Live"
+                    } else {
+                        "Frozen"
+                    },
+                spoken = state,
+            )
         }
     }
 }
