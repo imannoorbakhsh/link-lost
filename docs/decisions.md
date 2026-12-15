@@ -336,3 +336,15 @@ CIEDE2000 distance between trust colours, after Machado et al. 2009 at severity 
   unknown should be a deliberate choice.
 - **Restored card:** no drift outlines on the map. The report holds distance and direction, not the estimated position itself.
 - **Kept although Figma leaves them out:** Chaos, zoom and Fit, faint contours, Edit route.
+
+### Figma parity (design-tokens/figma-export.json)
+
+`FigmaParityTest` loads the Figma export and compares it with `tokens.json`, the generated Kotlin and the theme. Colours (21 variables, both modes), spacing, radius,
+stroke, rail widths, density (control height, gap, body text) and every text style's size and line height match. Every Figma component maps to declared code
+(the mapping is in the test; Status/Item, Video, Command/Panel, Status/Strip and the four Map/* pieces live in `:shared` because they only exist on the console screen).
+
+**Weights differ from Figma on purpose.** Figma asks for Plex Sans Bold (Title, Focal) and Plex Mono SemiBold or Regular (Value, Value small, Focal value). Only Plex Sans 400/600 and
+Plex Mono 500 are bundled: each extra weight is another font file in a web bundle that must load quickly, and 500 reads better than 400 at 12 sp on a dark map. The test pins both sides
+of each deviation, so adding the font (and removing the entry) or changing a weight fails the build until this note and the test agree.
+
+**In code, not in Figma:** the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, `stroke/regular` and `stroke/bold`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
