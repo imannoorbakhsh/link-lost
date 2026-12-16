@@ -83,6 +83,32 @@ class RoutePlanningTest {
     }
 
     @Test
+    fun aDraftIsOnlyEditedWhileItsDroneIsSelected() {
+        val editing =
+            ConsoleUiState()
+                .reduce(UiIntent.PlanStart(DroneId(1), listOf(a, b)))
+                .state
+                .reduce(UiIntent.PlanSelect(0))
+                .state
+        val other = editing.reduce(UiIntent.Select(DroneId(2))).state
+        assertEquals(
+            other.routeDraft,
+            other.reduce(UiIntent.PlanAdd(c)).state.routeDraft,
+            "no edit off screen",
+        )
+        assertEquals(other.routeDraft, other.reduce(UiIntent.PlanDeleteSelected).state.routeDraft, "Delete must not edit it either")
+        val back = other.reduce(UiIntent.Select(DroneId(1))).state
+        assertEquals(
+            3,
+            back
+                .reduce(UiIntent.PlanAdd(c))
+                .state.routeDraft!!
+                .waypoints.size,
+            "the draft resumes with its drone",
+        )
+    }
+
+    @Test
     fun deleteKeyAndCancel() {
         assertEquals(UiIntent.PlanDeleteSelected, KeyInput.Delete.toIntent(4))
         val ui = ConsoleUiState().reduce(UiIntent.PlanStart(DroneId(1), listOf(a))).state

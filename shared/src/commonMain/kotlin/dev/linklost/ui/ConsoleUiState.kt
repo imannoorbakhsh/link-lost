@@ -150,9 +150,12 @@ data class Reduction(
     val actions: List<ConsoleAction> = emptyList(),
 )
 
-/** Edits are only possible while editing (not while reviewing). */
+/** The draft the operator can see and edit: only while its drone is selected. */
+val ConsoleUiState.activeDraft: RouteDraft? get() = routeDraft?.takeIf { it.droneId == selected }
+
+/** Edits are only possible while editing (not while reviewing) and while the draft's drone is selected. */
 private fun ConsoleUiState.editDraft(edit: (RouteDraft) -> RouteDraft): Reduction =
-    Reduction(routeDraft?.takeUnless { it.reviewing }?.let { copy(routeDraft = edit(it)) } ?: this)
+    Reduction(activeDraft?.takeUnless { it.reviewing }?.let { copy(routeDraft = edit(it)) } ?: this)
 
 /** True while a command of [kind] to [droneId] is queued or sent: issuing it again would only duplicate it. */
 fun List<Command>.isPending(

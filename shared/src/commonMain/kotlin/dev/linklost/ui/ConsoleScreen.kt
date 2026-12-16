@@ -138,7 +138,7 @@ fun ConsoleScreen(
                     ui.selected,
                     { onIntent(UiIntent.Select(it)) },
                     modifier,
-                    draft = ui.routeDraft,
+                    draft = ui.activeDraft,
                     onPlan = onIntent,
                     motion = motion,
                     plannedReturn =
