@@ -351,7 +351,7 @@ private fun ArmedReview(
                         }
                         FactRow("Geofence") {
                             LlText(
-                                if (plan.leavesGeofence) "leaves it" else "clear",
+                                approx + if (plan.leavesGeofence) "leaves it" else "clear",
                                 role = TextRole.Value,
                                 tone = if (plan.leavesGeofence) Tone.Warn else Tone.Text,
                             )

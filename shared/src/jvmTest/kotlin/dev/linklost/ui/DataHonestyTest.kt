@@ -1,5 +1,8 @@
 package dev.linklost.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -10,6 +13,7 @@ import dev.linklost.core.command.CommandKind
 import dev.linklost.core.console.ConsoleSimulation
 import dev.linklost.core.console.ConsoleSnapshot
 import dev.linklost.core.epistemic.Epistemic
+import dev.linklost.core.epistemic.bestValue
 import dev.linklost.core.model.DroneId
 import dev.linklost.core.model.Vec2
 import dev.linklost.designsystem.LinkLostTheme
@@ -84,6 +88,27 @@ class DataHonestyTest {
             assertTrue("1.2" in shown, "1 234 m home is 1.2 km: $shown")
             assertTrue("02:03" in shown, "1 234 m at 10 m/s is 123 s: $shown")
             assertEquals(0, shown.count { "arrival" in it }, "battery on arrival is not in the snapshot, so it must not be shown")
+        }
+
+    @Test
+    fun theGeofenceResultIsOnlyPlainWhenTheStartIsVerified() =
+        runComposeUiTest {
+            val verified = unusual()
+            val estimated =
+                verified.copy(
+                    drones =
+                        verified.drones.map { d ->
+                            if (d.id != kestrel) d else d.copy(position = Epistemic.Stale(d.position.bestValue!!, verified.nowMs - 5_000))
+                        },
+                )
+            val armed = ConsoleUiState(introDismissed = true, staged = StagedCommand(kestrel, CommandKind.ReturnHome))
+            var snapshot by mutableStateOf(verified)
+            setContent { LinkLostTheme { ConsoleScreen(snapshot, armed, {}, motion = mapOf(kestrel to Motion(Vec2(0.0, -10.0)))) } }
+            assertTrue("clear" in texts(), "a verified start is a plain result: ${texts()}")
+            snapshot = estimated
+            waitForIdle()
+            assertTrue("≈ clear" in texts(), "a stale start must be marked as an estimate: ${texts()}")
+            assertEquals(0, texts().count { it == "clear" })
         }
 
     @Test
