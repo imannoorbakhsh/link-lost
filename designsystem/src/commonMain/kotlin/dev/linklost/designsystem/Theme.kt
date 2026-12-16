@@ -175,7 +175,10 @@ fun Palette.color(tone: Tone): Color =
 /** Dims content that is no longer current (a frozen video frame). Light enough to still read the frame; always paired with a state label. */
 fun Palette.scrim(): Color = bg.copy(alpha = 0.3f)
 
-/** The ten text styles. Figma names them LL/Title, LL/Body and so on; see docs/decisions.md for the weights that differ. */
+/**
+ * Ten text styles: the nine Figma text styles (LL/Title, LL/Body and so on, same weights) plus [control], button text that
+ * steps up a size in glove density.
+ */
 @Immutable
 data class TextStyles(
     val small: TextStyle,
