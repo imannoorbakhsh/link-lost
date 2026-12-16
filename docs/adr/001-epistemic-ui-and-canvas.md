@@ -11,7 +11,7 @@ The demo also has to run on desktop and in the browser (Kotlin/Wasm) with no API
 
 ## Decision
 
-1. Every telemetry value is an `Epistemic<T>`: `Verified`, `Stale`, `Extrapolated` or `Lost`.
+1. Every telemetry value is an `Epistemic<T>`: `Verified`, `Stale`, `Extrapolated` (shown as Estimated) or `Lost`.
    One pure policy (`EpistemicPolicy`) assigns the state from the measurement age and GNSS fix:
    under 2 s is Verified, then Stale, and Lost from 60 s. Position is Extrapolated whenever GNSS is
    jammed or the report is stale, and its uncertainty radius grows with time since the last good fix.
