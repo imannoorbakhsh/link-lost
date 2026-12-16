@@ -129,7 +129,7 @@ fun <T> TelemetryValue(
     }
 }
 
-/** "Extrapolated ±105 m · Last seen 00:35" for a value that is not verified; nothing while it is. */
+/** "Estimated ±105 m · Last seen 00:35" for a value that is not verified; nothing while it is. */
 @Composable
 fun TrustLine(
     value: Epistemic<*>,

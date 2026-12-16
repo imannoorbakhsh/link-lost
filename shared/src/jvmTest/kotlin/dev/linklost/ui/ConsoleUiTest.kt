@@ -88,7 +88,7 @@ class ConsoleUiTest {
             assertEquals(0, count(hasTestTagExactly("epistemic-Verified")), "nothing may look live")
             assertTrue(count(hasTestTagExactly("epistemic-Extrapolated")) >= 4, "every drone position is extrapolated")
             assertTrue(count(hasText("Stale · Last seen", substring = true)) >= 1, "stale telemetry says so in words")
-            assertTrue(count(hasText("Extrapolated ±", substring = true)) >= 1, "position shows its uncertainty")
+            assertTrue(count(hasText("Estimated ±", substring = true)) >= 1, "position shows its uncertainty")
             assertEquals(0, count(tagPrefix("decision-link-")), "no recovery card before 30 s")
         }
 

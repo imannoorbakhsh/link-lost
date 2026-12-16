@@ -35,7 +35,7 @@ class ComponentStatesTest {
             onNodeWithText("v1.0").assertIsDisplayed()
             onNodeWithText("Stale · Last seen 00:06").assertIsDisplayed()
             onNodeWithText("≈ pos").assertIsDisplayed()
-            onNodeWithText("Extrapolated ±23 m · Last seen 00:06").assertIsDisplayed()
+            onNodeWithText("Estimated ±23 m · Last seen 00:06").assertIsDisplayed()
             onNodeWithText("Lost · Last seen 01:10").assertIsDisplayed()
         }
 

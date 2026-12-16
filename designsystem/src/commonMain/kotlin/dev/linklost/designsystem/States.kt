@@ -35,7 +35,7 @@ fun EpistemicKind.style(): StateStyle =
     when (this) {
         EpistemicKind.Verified -> StateStyle(Tone.Verified, Glyph.Verified, "Verified", LineStyle.Solid)
         EpistemicKind.Stale -> StateStyle(Tone.Stale, Glyph.Stale, "Stale", LineStyle.Dashed)
-        EpistemicKind.Extrapolated -> StateStyle(Tone.Estimated, Glyph.Estimate, "Extrapolated", LineStyle.Dotted, word = "Estimated")
+        EpistemicKind.Extrapolated -> StateStyle(Tone.Estimated, Glyph.Estimate, "Estimated", LineStyle.Dotted)
         EpistemicKind.Lost -> StateStyle(Tone.Lost, Glyph.Lost, "Lost", LineStyle.LongDash)
     }
 
