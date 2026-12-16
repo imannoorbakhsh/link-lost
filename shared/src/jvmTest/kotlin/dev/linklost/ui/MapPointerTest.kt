@@ -5,12 +5,14 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -83,6 +85,25 @@ class MapPointerTest {
         runComposeUiTest {
             val c = console()
             steps(c, 150) // 15 s of flight: positions are far from where they were at first composition
+            val swift =
+                c.state.value
+                    .drone(DroneId(3))!!
+                    .position.bestValue!!
+            onNodeWithTag("mission-map").performTouchInput { click(onMap(c, swift)) }
+            waitForIdle()
+            onNodeWithTag("drone-row-3").assertIsSelected()
+        }
+
+    @Test
+    fun sidewaysScrollDoesNotZoom() =
+        runComposeUiTest {
+            val c = console()
+            onNodeWithTag("mission-map").performMouseInput {
+                // From a corner, a zoom would move every drone a long way from where the tap below expects it.
+                moveTo(Offset(1f, 1f))
+                scroll(1f, ScrollWheel.Horizontal)
+            }
+            waitForIdle()
             val swift =
                 c.state.value
                     .drone(DroneId(3))!!

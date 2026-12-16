@@ -218,11 +218,13 @@ fun MissionMapView(
                             val event = awaitPointerEvent()
                             val change = event.changes.first()
                             when (event.type) {
-                                PointerEventType.Scroll -> {
-                                    val factor = if (change.scrollDelta.y < 0) ZOOM_STEP else 1 / ZOOM_STEP
-                                    camera = cam().zoomAt(factor, change.position.x, change.position.y, size.width, size.height)
-                                    change.consume()
-                                }
+                                // Only the vertical wheel zooms: a sideways trackpad swipe has y = 0 and must not zoom out.
+                                PointerEventType.Scroll ->
+                                    if (change.scrollDelta.y != 0f) {
+                                        val factor = if (change.scrollDelta.y < 0) ZOOM_STEP else 1 / ZOOM_STEP
+                                        camera = cam().zoomAt(factor, change.position.x, change.position.y, size.width, size.height)
+                                        change.consume()
+                                    }
                                 // Hover feeds the coordinate readout; it never consumes, so taps and drags are unaffected.
                                 PointerEventType.Move, PointerEventType.Enter -> hover = change.position
                                 PointerEventType.Exit -> hover = null
