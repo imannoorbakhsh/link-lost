@@ -15,10 +15,9 @@ data class Motion(
 )
 
 /**
- * Derives each drone's velocity from the positions in successive snapshots. The console never sees the
- * sim's own velocity, so this is what an operator's screen can honestly know: distance over time between
- * reports. A new sample is taken only when a new report arrived; with no reports the last motion stays,
- * and the map draws it in the drone's trust style. Pure and deterministic, so it is unit tested.
+ * Derives each drone's velocity from the positions in successive snapshots: distance over time between reports, since the
+ * console never sees the sim's own velocity. A new sample is taken only when a new report arrived; with none, the last
+ * motion stays and the map draws it in the drone's trust style.
  */
 data class MotionTracker(
     private val samples: Map<DroneId, List<Sample>> = emptyMap(),

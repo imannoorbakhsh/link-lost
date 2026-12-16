@@ -32,12 +32,9 @@ data class LabelRequest(
 )
 
 /**
- * Greedy, deterministic label placement. Each label tries eight positions around its anchor
- * (right first, then left, above, below). It takes the first that fits inside the bounds (kept [margin]
- * away from every edge) as it is and overlaps nothing in [obstacles] or already placed; then the first
- * free one after being pushed inside the bounds; and if every position collides, the one with the least
- * overlap, so a label is never dropped. Preferring unpushed positions is what stops a label near the
- * right edge from being squashed against it instead of flipping to the left.
+ * Greedy, deterministic label placement: eight positions around each anchor, right first. Takes the first that fits
+ * inside the bounds (kept [margin] from every edge) and overlaps nothing in [obstacles] or already placed, then the first
+ * free one after being pushed inside, then the one with the least overlap. A label is never dropped.
  */
 fun placeLabels(
     requests: List<LabelRequest>,

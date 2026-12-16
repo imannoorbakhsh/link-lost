@@ -256,7 +256,6 @@ internal fun ChaosDrawer(
         LlButton("Run guided scenario", {
             onIntent(UiIntent.RunScenario(s.nowMs))
         }, glyph = Glyph.Play, modifier = Modifier.testTag("run-scenario-chaos"))
-        // The other scripted scenarios (fault injection as data): one minimal control each.
         BuiltInScenarios.all.drop(1).forEach { script ->
             LlButton("Run ${script.title.lowercase()}", {
                 onIntent(UiIntent.RunScenario(s.nowMs, ScenarioSteps(script)))

@@ -128,8 +128,7 @@ fun MissionMapView(
     val latestOnSelect by rememberUpdatedState(onSelect)
     val latestOnPlan by rememberUpdatedState(onPlan)
 
-    // Derived once per snapshot, not on every pan or zoom frame. The selected drone is last, so its symbol sits on top and its
-    // label is placed first.
+    // Once per snapshot, not per pan or zoom frame. Selected drone last: its symbol is on top, its label placed first.
     val drawOrder = remember(snapshot.drones, selected) { snapshot.drones.sortedBy { it.id == selected } }
     // Drones named on a warning or critical decision: they must stand out even while their data is fresh.
     val attention =
@@ -160,8 +159,7 @@ fun MissionMapView(
                     size = Size(it.width.toFloat(), it.height.toFloat())
                 }.semantics { contentDescription = "Mission map, ${snapshot.drones.size} drones" }
                 .pointerInput(Unit) {
-                    // Hit-test at the PRESS, not where touch slop is crossed: a quick drag starts 20+ px away and
-                    // would otherwise miss the waypoint and pan the map (found by MapPointerTest).
+                    // Hit-test at the press, not after touch slop: a quick drag would miss the waypoint and pan the map.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val hit =
@@ -456,7 +454,6 @@ private class MapDrawContext(
     ) = with(scope) {
         drawRect(palette.map)
         val map = s.map
-        // Grid (decorative)
         var gx = 0.0
         while (gx <= map.widthM) {
             drawLine(palette.grid, screen(Vec2(gx, 0.0)), screen(Vec2(gx, map.heightM)), hairline)
@@ -467,7 +464,6 @@ private class MapDrawContext(
             drawLine(palette.grid, screen(Vec2(0.0, gy)), screen(Vec2(map.widthM, gy)), hairline)
             gy += GRID_M
         }
-        // Terrain contours (decorative)
         map.contours.forEach { contour ->
             contour.segments.forEach { (a, b) -> drawLine(palette.contour, screen(a), screen(b), hairline) }
         }

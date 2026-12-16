@@ -402,11 +402,7 @@ internal object SimEngine {
         )
     }
 
-    /**
-     * A drone that reports again is no longer out of contact, so it leaves any open link-loss card;
-     * a card with no drones left closes. Without this, a card raised in the last tick of an outage
-     * kept saying "No link" after the link was back.
-     */
+    /** A drone that reports again leaves any open link-loss card; a card with no drones left closes. */
     private fun withdrawFromLinkCards(
         w: World,
         droneId: DroneId,
@@ -595,10 +591,8 @@ internal object SimEngine {
     }
 
     /**
-     * One card per shared cause. Every link outage records its cause ("all" links dropped, the relay went down, one
-     * drone's link failed), and a drone routed through a down relay inherits the relay's cause, so the relay and the
-     * drones that depend on it share one card while an unrelated failure at the same moment gets its own. A drone that
-     * went silent without a recorded cause (heavy packet loss) falls back to grouping by the tick it went silent.
+     * One card per shared cause. A drone behind a down relay inherits the relay's cause; a drone silent without a recorded
+     * cause (heavy packet loss) is grouped by the tick it went silent.
      */
     private fun linkCards(w: World): List<DecisionCard> =
         w.drones
