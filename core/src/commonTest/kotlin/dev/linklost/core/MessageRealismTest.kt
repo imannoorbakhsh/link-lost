@@ -22,6 +22,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MessageRealismTest {
+    private val World.onlyStatus get() = ground.commands.single().status
+
     private val kestrel = DroneId(1)
 
     private fun World.inject(
@@ -47,12 +49,7 @@ class MessageRealismTest {
         w = w.run(100, listOf(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition)))
         assertEquals(2, w.inFlight.filterIsInstance<CommandUplink>().size, "every packet is duplicated")
         w = w.run(2_000)
-        assertEquals(
-            CommandStatus.Acknowledged,
-            w.ground.commands
-                .single()
-                .status,
-        )
+        assertEquals(CommandStatus.Acknowledged, w.onlyStatus)
         assertEquals(1, w.drone(kestrel).handled.size, "one command id handled once")
         assertEquals(DroneMode.Hold, w.drone(kestrel).mode)
     }
@@ -66,13 +63,7 @@ class MessageRealismTest {
         assertEquals(DroneMode.ReturnHome, w.drone(kestrel).mode, "first copy executed")
         val holdPoint = w.drone(kestrel).holdPoint
         w = w.inject(FaultKind.LinkRestore).run(3_000)
-        assertEquals(
-            CommandStatus.Acknowledged,
-            w.ground.commands
-                .single()
-                .status,
-            "a retransmission got the reply through",
-        )
+        assertEquals(CommandStatus.Acknowledged, w.onlyStatus, "a retransmission got the reply through")
         assertEquals(1, w.drone(kestrel).handled.size)
         assertEquals(holdPoint, w.drone(kestrel).holdPoint, "the retransmission did not run it again")
     }
@@ -82,20 +73,9 @@ class MessageRealismTest {
         // Uplink to the drone is gone (no copy arrives); replies could get through. After 8 s the ground gives up.
         var w = start().inject(FaultKind.UplinkDown)
         w = w.run(100, listOf(ConsoleAction.IssueCommand(kestrel, CommandKind.HoldPosition)))
-        assertEquals(
-            CommandStatus.Queued,
-            w.ground.commands
-                .single()
-                .status,
-            "uplink down: nothing is sent",
-        )
+        assertEquals(CommandStatus.Queued, w.onlyStatus, "uplink down: nothing is sent")
         w = w.run(21_000)
-        assertEquals(
-            CommandStatus.TimedOut,
-            w.ground.commands
-                .single()
-                .status,
-        )
+        assertEquals(CommandStatus.TimedOut, w.onlyStatus)
         // A stale copy that reaches the drone late anyway is refused by its expiry check.
         val late = CommandUplink(w.nowMs, w.ground.commands.single())
         w = w.inject(FaultKind.LinkRestore).copy(inFlight = listOf(late)).run(500)

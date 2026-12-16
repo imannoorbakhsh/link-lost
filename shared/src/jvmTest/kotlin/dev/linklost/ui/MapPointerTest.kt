@@ -47,6 +47,14 @@ class MapPointerTest {
         waitForIdle()
     }
 
+    private fun positionOf(
+        c: ConsoleController,
+        id: DroneId,
+    ): Vec2 {
+        val drone = c.state.value.drone(id) ?: error("no drone $id")
+        return drone.position.bestValue ?: error("$id has no position")
+    }
+
     /** Screen offset (relative to the map node) of a world point, using the map's initial fit. */
     private fun ComposeUiTest.onMap(
         c: ConsoleController,
@@ -85,10 +93,7 @@ class MapPointerTest {
         runComposeUiTest {
             val c = console()
             steps(c, 150) // 15 s of flight: positions are far from where they were at first composition
-            val swift =
-                c.state.value
-                    .drone(DroneId(3))!!
-                    .position.bestValue!!
+            val swift = positionOf(c, DroneId(3))
             onNodeWithTag("mission-map").performTouchInput { click(onMap(c, swift)) }
             waitForIdle()
             onNodeWithTag("drone-row-3").assertIsSelected()
@@ -104,10 +109,7 @@ class MapPointerTest {
                 scroll(1f, ScrollWheel.Horizontal)
             }
             waitForIdle()
-            val swift =
-                c.state.value
-                    .drone(DroneId(3))!!
-                    .position.bestValue!!
+            val swift = positionOf(c, DroneId(3))
             onNodeWithTag("mission-map").performTouchInput { click(onMap(c, swift)) }
             waitForIdle()
             onNodeWithTag("drone-row-3").assertIsSelected()
@@ -128,11 +130,8 @@ class MapPointerTest {
     fun dragMovesAWaypointToWhereThePointerIsReleased() =
         runComposeUiTest {
             val c = console()
-            val first =
-                c.state.value
-                    .drone(DroneId(1))!!
-                    .route
-                    .first()
+            val kestrel = c.state.value.drone(DroneId(1)) ?: error("no Kestrel")
+            val first = kestrel.route.first()
             onNodeWithTag("plan-edit").performScrollTo().performClick()
             val from = onMap(c, first)
             val to = from + Offset(60f, 40f)
@@ -145,15 +144,9 @@ class MapPointerTest {
             waitForIdle()
             val expected = toWorld(c, to)
             onNodeWithTag("plan-review").performScrollTo().performClick()
-            val row =
-                onNodeWithTag("plan-review-list")
-                    .fetchSemanticsNode()
-                    .let { node ->
-                        node.children
-                            .first()
-                            .config[SemanticsProperties.Text]
-                            .joinToString()
-                    }
+            val list = onNodeWithTag("plan-review-list").fetchSemanticsNode()
+            val firstRow = list.children.first()
+            val row = firstRow.config[SemanticsProperties.Text].joinToString()
             val e = Regex("E (\\d+) m").find(row)!!.groupValues[1].toDouble()
             val n = Regex("N (\\d+) m").find(row)!!.groupValues[1].toDouble()
             assertTrue(abs(e - expected.x) <= 2 && abs(n - expected.y) <= 2, "waypoint 1 is at ($e, $n), expected ~$expected")

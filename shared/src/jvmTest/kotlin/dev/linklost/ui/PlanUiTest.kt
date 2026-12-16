@@ -52,12 +52,9 @@ class PlanUiTest {
             onNodeWithText("Send route: Sent · awaiting acknowledgement").performScrollTo().assertIsDisplayed()
             steps(controller, 4)
             onNodeWithText("Send route: Acknowledged by drone").performScrollTo().assertIsDisplayed()
-            assertEquals(
-                CommandKind.UploadRoute,
-                controller.state.value.commands
-                    .last()
-                    .kind,
-            )
+            val commands = controller.state.value.commands
+            val sent = commands.last()
+            assertEquals(CommandKind.UploadRoute, sent.kind)
         }
 
     @Test

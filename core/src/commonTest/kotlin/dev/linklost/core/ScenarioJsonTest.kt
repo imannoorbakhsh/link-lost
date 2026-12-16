@@ -53,12 +53,8 @@ class ScenarioJsonTest {
             listOf(FaultTarget.Drone(DroneId(3)), FaultTarget.Drone(DroneId(2)), FaultTarget.Relay, FaultTarget.Area),
             r.script.events.map { it.target },
         )
-        assertEquals(
-            FaultKind.GnssLost,
-            r.script.events
-                .first()
-                .kind,
-        )
+        val first = r.script.events.first()
+        assertEquals(FaultKind.GnssLost, first.kind)
     }
 
     @Test

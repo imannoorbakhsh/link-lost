@@ -60,14 +60,8 @@ class ReconnectReportTest {
         sim.runUntil(5_000)
         sim.dispatch(ConsoleAction.SetGnssJammed(true))
         sim.dispatch(ConsoleAction.DropLink)
-        val report =
-            assertNotNull(
-                sim
-                    .runUntil(40_000)
-                    .reports()
-                    .single()
-                    .reconnect,
-            )
+        val card = sim.runUntil(40_000).reports().single()
+        val report = assertNotNull(card.reconnect)
         val drifted = report.drones.filter { it.driftDirection != null }
         assertTrue(drifted.isNotEmpty(), "Dead-reckoning drift while jammed moves at least one drone off its estimate")
         assertTrue(drifted.all { it.driftM >= DroneReconnect.DRIFT_NONE_BELOW_M })
@@ -79,14 +73,8 @@ class ReconnectReportTest {
         val sim = ConsoleSimulation()
         sim.runUntil(5_000)
         sim.dispatch(ConsoleAction.DropLink) // GNSS fine: the drones fly their routes exactly as dead-reckoned
-        val report =
-            assertNotNull(
-                sim
-                    .runUntil(40_000)
-                    .reports()
-                    .single()
-                    .reconnect,
-            )
+        val card = sim.runUntil(40_000).reports().single()
+        val report = assertNotNull(card.reconnect)
         assertTrue(report.drones.all { it.driftDirection == null }, report.drones.toString())
     }
 

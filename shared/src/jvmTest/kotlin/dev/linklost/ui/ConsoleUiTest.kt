@@ -153,12 +153,9 @@ class ConsoleUiTest {
             onNode(hasText("Retry").and(hasClickAction())).performScrollTo().performClick()
             steps(controller, 1)
             assertEquals(0, count(hasTestTagExactly("decision-cmd-C1")), "card closes on retry")
-            assertEquals(
-                "C1",
-                controller.state.value.commands
-                    .last()
-                    .retryOf,
-            )
+            val commands = controller.state.value.commands
+            val retry = commands.last()
+            assertEquals("C1", retry.retryOf)
         }
 
     @Test
@@ -178,9 +175,8 @@ class ConsoleUiTest {
             root.performKeyInput { pressKey(Key.Spacebar) }
             root.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
             steps(controller, 1)
-            val cmd =
-                controller.state.value.commands
-                    .single()
+            val commands = controller.state.value.commands
+            val cmd = commands.single()
             assertEquals(2, cmd.droneId.number)
             onNodeWithText("Sent · awaiting acknowledgement").performScrollTo().assertIsDisplayed()
         }

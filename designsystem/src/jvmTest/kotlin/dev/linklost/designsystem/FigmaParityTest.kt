@@ -62,15 +62,8 @@ class FigmaParityTest {
         figmaName
             .removePrefix("color/")
             .split('-')
-            .mapIndexed { i, p ->
-                if (i ==
-                    0
-                ) {
-                    p
-                } else {
-                    p.replaceFirstChar { it.uppercase() }
-                }
-            }.joinToString("")
+            .mapIndexed { i, p -> if (i == 0) p else p.replaceFirstChar { it.uppercase() } }
+            .joinToString("")
 
     @Test
     fun everyFigmaColourVariableHasACodeTwin() {
@@ -88,18 +81,9 @@ class FigmaParityTest {
                 val expected = hexToArgb(MiniJson.obj(perMode)[figmaMode] as String)
                 val inJson = hexToArgb(MiniJson.obj(MiniJson.obj(tokens["color"])[jsonMode])[jsonKey(name)] as String)
                 val inKotlin = palette.getValue(name)(Tokens.palette(theme)).toArgb()
-                if (inJson !=
-                    expected
-                ) {
-                    wrong +=
-                        "$name $figmaMode: tokens.json ${inJson.toUInt().toString(16)} != Figma ${expected.toUInt().toString(16)}"
-                }
-                if (inKotlin !=
-                    expected
-                ) {
-                    wrong +=
-                        "$name $figmaMode: Kotlin ${inKotlin.toUInt().toString(16)} != Figma ${expected.toUInt().toString(16)}"
-                }
+                val want = expected.toUInt().toString(16)
+                if (inJson != expected) wrong += "$name $figmaMode: tokens.json ${inJson.toUInt().toString(16)} != Figma $want"
+                if (inKotlin != expected) wrong += "$name $figmaMode: Kotlin ${inKotlin.toUInt().toString(16)} != Figma $want"
             }
         }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
@@ -198,25 +182,14 @@ class FigmaParityTest {
                 val font = spec["font"] as String
                 val expected = styles.getValue(name)
                 val style = expected.select(text)
-                if (!font.startsWith(if (expected.mono) "IBM Plex Mono" else "IBM Plex Sans")) {
-                    problems +=
-                        "$name: unexpected Figma font $font"
-                }
-                if (style.fontFamily !=
-                    (if (expected.mono) monoFamily else sansFamily)
-                ) {
-                    problems += "$name: wrong font family (Figma: $font)"
-                }
-                if (style.fontSize.value !=
-                    (spec["size"] as Double).toFloat()
-                ) {
-                    problems += "$name: size ${style.fontSize} != ${spec["size"]}"
-                }
-                if (style.lineHeight.value !=
-                    (spec["lh"] as Double).toFloat()
-                ) {
-                    problems += "$name: line height ${style.lineHeight} != ${spec["lh"]}"
-                }
+                val family = if (expected.mono) "IBM Plex Mono" else "IBM Plex Sans"
+                val codeFamily = if (expected.mono) monoFamily else sansFamily
+                val size = (spec["size"] as Double).toFloat()
+                val lineHeight = (spec["lh"] as Double).toFloat()
+                if (!font.startsWith(family)) problems += "$name: unexpected Figma font $font"
+                if (style.fontFamily != codeFamily) problems += "$name: wrong font family (Figma: $font)"
+                if (style.fontSize.value != size) problems += "$name: size ${style.fontSize} != $size"
+                if (style.lineHeight.value != lineHeight) problems += "$name: line height ${style.lineHeight} != $lineHeight"
                 val want = figmaWeight(font)
                 if (style.fontWeight != want) problems += "$name: weight ${style.fontWeight} != Figma $want"
             }

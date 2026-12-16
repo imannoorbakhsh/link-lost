@@ -37,6 +37,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SimulationTest {
+    private val World.onlyStatus get() = ground.commands.single().status
+
     private val kestrel = DroneId(1)
     private val plover = DroneId(4)
 
@@ -277,12 +279,8 @@ class SimulationTest {
         sim.runUntil(1_000)
         sim.dispatch(ConsoleAction.DropLink)
         sim.dispatch(ConsoleAction.IssueCommand(kestrel, CommandKind.ReturnHome))
-        val issuedAt =
-            sim
-                .tick()
-                .commands
-                .single()
-                .createdAtMs
+        val issued = sim.tick().commands.single()
+        val issuedAt = issued.createdAtMs
         assertEquals(CommandStatus.Queued, sim.runUntil(issuedAt + 19_900).statusOf("C1"))
         val expired = sim.runUntil(issuedAt + 20_000)
         assertEquals(CommandStatus.TimedOut, expired.statusOf("C1"))
@@ -355,12 +353,7 @@ class SimulationTest {
         w = w.copy(ground = w.ground.copy(commands = listOf(stale)), inFlight = listOf(CommandUplink(w.nowMs + World.TICK_MS, stale)))
         repeat(5) { w = SimEngine.step(w, listOf()) }
         assertEquals(DroneMode.Route, w.drone(kestrel).mode, "expired command never executes")
-        assertEquals(
-            CommandStatus.Failed,
-            w.ground.commands
-                .single()
-                .status,
-        )
+        assertEquals(CommandStatus.Failed, w.onlyStatus)
     }
 
     @Test
@@ -372,12 +365,7 @@ class SimulationTest {
         val lateAck = CommandReply(w.nowMs + 100, kestrel, "C1", true, null)
         w = w.copy(ground = w.ground.copy(commands = listOf(timedOut)), inFlight = listOf(lateAck))
         w = SimEngine.step(w, listOf())
-        assertEquals(
-            CommandStatus.TimedOut,
-            w.ground.commands
-                .single()
-                .status,
-        )
+        assertEquals(CommandStatus.TimedOut, w.onlyStatus)
     }
 
     @Test
