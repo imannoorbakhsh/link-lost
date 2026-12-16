@@ -89,10 +89,10 @@ kept. The full text and a note of what we changed are in
 These are widely known conventions of these tools, used as a checklist. Their source code was not
 opened for this project, and nothing from them is in the repo.
 
-- **QGroundControl** (open-source ground control station): the convention that a vehicle symbol
+- QGroundControl (open-source ground control station): the convention that a vehicle symbol
   points where the vehicle is heading, and that a stale vehicle must look different from a live one.
-- **ATAK**: the convention of a compact coordinate readout and a scale bar on an operational map.
-- **Open MCT** (NASA): the convention of showing a telemetry value's staleness next to the value,
+- ATAK: the convention of a compact coordinate readout and a scale bar on an operational map.
+- Open MCT (NASA): the convention of showing a telemetry value's staleness next to the value,
   not only in a separate alarm list.
 
 In the map today: a line ahead of each verified drone shows its course and the next 20 s of travel, the symbol changes shape

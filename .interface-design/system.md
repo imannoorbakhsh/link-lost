@@ -5,17 +5,17 @@ Direction: **Precision & Density**. Seeded from `design-tokens/tokens.json` and 
 
 ## Intent
 
-- **Who:** one operator supervising four drones, glancing back at the console between other tasks. Gloves, sun or night.
-- **Must do:** see what is current, what is stale and what to do next, then act without believing something false.
-- **Feel:** a plotting table and a watch log. Quiet until something needs a decision.
+- Who: one operator supervising four drones, glancing back at the console between other tasks. Gloves, sun or night.
+- Must do: see what is current, what is stale and what to do next, then act without believing something false.
+- Feel: a plotting table and a watch log. Quiet until something needs a decision.
 
 ## Domain
 
-- **Concepts:** dead reckoning, last known position, age of a fix, error radius, watch log, radio silence, read-back.
-- **Colour world:** night chart navy, chart-line grey, instrument white, amber caution lamp, cyan plot pencil, red-pink alarm flag.
-- **Signature:** the **trust line**, one fixed reading order everywhere: `name · state chip · value with muted unit`.
+- Concepts: dead reckoning, last known position, age of a fix, error radius, watch log, radio silence, read-back.
+- Colour world: night chart navy, chart-line grey, instrument white, amber caution lamp, cyan plot pencil, red-pink alarm flag.
+- Signature: the **trust line**, one fixed reading order everywhere: `name · state chip · value with muted unit`.
   It appears in the roster, the decision rows, the review, the map labels and the video caption.
-- **Rejected defaults:** floating cards over a map → docked rails; one alert box with a paragraph → one row per drone;
+- Rejected defaults: floating cards over a map → docked rails; one alert box with a paragraph → one row per drone;
   a command bar at the bottom edge → the action next to its facts.
 
 ## Hard rules
@@ -62,18 +62,18 @@ Direction: **Precision & Density**. Seeded from `design-tokens/tokens.json` and 
 
 ## Patterns
 
-- **Trust line:** name 52 px, TrustChip 22 px high, value right-aligned. The chip holds the word, never only a number.
-- **Roster row:** trust line; reason + battery; then the drone's own command. The command slot is always 36 px, so rows
+- Trust line: name 52 px, TrustChip 22 px high, value right-aligned. The chip holds the word, never only a number.
+- Roster row: trust line; reason + battery; then the drone's own command. The command slot is always 36 px, so rows
   never move. 12 px padding, hairline below.
   Selected = `color/selected` fill + `color/accent` hairline. Order is fixed at 1 to 4, because the keys are 1 to 4.
-- **Decision row:** trust line, one-line reason, two equal buttons in a fixed order. The recommended one is Primary and has
+- Decision row: trust line, one-line reason, two equal buttons in a fixed order. The recommended one is Primary and has
   the word "Recommended" under it.
-- **Command state:** CommandBadge (glyph inside) + detail. Countdowns sit in a fixed two-digit slot. Glyphs from `Glyphs.kt`: Queued clock, Sent arrow, Acknowledged check,
+- Command state: CommandBadge (glyph inside) + detail. Countdowns sit in a fixed two-digit slot. Glyphs from `Glyphs.kt`: Queued clock, Sent arrow, Acknowledged check,
   Failed crossed circle, Timed out triangle, Expired cross.
-- **Review and commit:** one panel, read top to bottom: headline, uncertain facts, plan, buttons, what happens next.
-- **States:** Button hover = `color/selected` fill; focus = 2 px `color/accent` outline (the only exception to H4);
+- Review and commit: one panel, read top to bottom: headline, uncertain facts, plan, buttons, what happens next.
+- States: Button hover = `color/selected` fill; focus = 2 px `color/accent` outline (the only exception to H4);
   disabled = muted text with the reason in words. Not drawn in the Figma frames.
-- **Motion:** none on repeated actions or state changes. The text changes at once.
+- Motion: none on repeated actions or state changes. The text changes at once.
 
 ## Map symbols
 

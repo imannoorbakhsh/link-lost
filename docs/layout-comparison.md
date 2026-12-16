@@ -20,15 +20,15 @@ rendered in tall frames.
 
 ## Other differences seen in the renders
 
-- **Map area.** Full-bleed gives the map more pixels, but the camera still fits the whole window (the pointer tests assume
+- Map area. Full-bleed gives the map more pixels, but the camera still fits the whole window (the pointer tests assume
   that fit), so the floating columns cover the east and west edges of the mission area: the geofence's right side and
   waypoints near it slide under the right column. Map labels avoid the panels; symbols do not. A real version needs an
   inset-aware fit, and the pointer tests' helper must learn the same insets.
-- **Decision cards during a link loss.** They stay visible in both: the queue is pinned to the top of the right column in
+- Decision cards during a link loss. They stay visible in both: the queue is pinned to the top of the right column in
   the experiment, and it is first in the side panel in the current layout. The experiment shows fewer of them at once.
-- **Glove.** The docked slide-to-commit controls fit three across at 1440 px, but their labels wrap onto two lines. In the
+- Glove. The docked slide-to-commit controls fit three across at 1440 px, but their labels wrap onto two lines. In the
   current layout they are full-width and on one line.
-- **Narrow.** Unchanged in the experiment: floating panels over a 420 px map would cover most of it.
+- Narrow. Unchanged in the experiment: floating panels over a 420 px map would cover most of it.
 
 ## Recommendation
 

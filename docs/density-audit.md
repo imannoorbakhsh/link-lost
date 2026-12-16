@@ -26,16 +26,16 @@ the map canvas draws the same tokens in pixels. "Desktop" and "Glove" are the tw
 | Status badge (outlined) | 4 | 8 h, 4 v | 1 (line style varies) | 24 content / 32 content | Small 12, icon 16 / 24 |
 | Status badge (plain, healthy) | none | 8 h, 4 v | none | as above | Small 12 |
 | Button (primary, secondary, quiet) | 8 | 8 h, 4 v / 16 h, 4 v | 1; 3 while pressed; none for quiet | 32 / 56 (minimum target) | Body Strong 14 |
-| Focus ring | 8 | — | 3 | — | — |
-| Slide to commit (glove only) | 8 | — | 2 | — / 56 | Body Strong 14 |
-| Command status line | none | — | none | text | Small 12 |
+| Focus ring | 8 | n/a | 3 | n/a | n/a |
+| Slide to commit (glove only) | 8 | n/a | 2 | n/a / 56 | Body Strong 14 |
+| Command status line | none | n/a | none | text | Small 12 |
 | Drone row (roster) | 8 | 8 / 16 | 1; 3 when selected | about 76 / about 96 | Body Strong 14 (callsign), Small 12 (mode, battery), badge |
 | Decision card | 8 | 8 / 16 | 2 (line style by severity) | content | Small 12 (severity, age, detail), Body Strong 14 (title) |
-| Situation lines | none | — | none | 20 per line | Body Strong 14 (label, 84 dp column), Body 14 (value) |
-| Section heading | none | — | none | 20 | Body Strong 14, muted |
-| Telemetry row | none | — | none | 20 | Small 12 (label, 72 dp column), Numeric 14 (value, ≥ 88 dp), Small 12 (unit) |
-| Selected drone name | none | — | none | 24 | Title 16 |
-| Video panel | 4 | — | 2 (line style by trust) | 16:9 of panel width (about 160) | Small 12 (state chip) |
+| Situation lines | none | n/a | none | 20 per line | Body Strong 14 (label, 84 dp column), Body 14 (value) |
+| Section heading | none | n/a | none | 20 | Body Strong 14, muted |
+| Telemetry row | none | n/a | none | 20 | Small 12 (label, 72 dp column), Numeric 14 (value, ≥ 88 dp), Small 12 (unit) |
+| Selected drone name | none | n/a | none | 24 | Title 16 |
+| Video panel | 4 | n/a | 2 (line style by trust) | 16:9 of panel width (about 160) | Small 12 (state chip) |
 | Guide banner | 4 | 8 h, 8 v / 16 h, 8 v | 2 | content | Body Strong 14 |
 | Chaos drawer | 4 | 8 / 16 | 1 dashed | content | Body Strong 14 |
 | Staged confirm box | 8 | 8 / 16 | 2 dashed | content | Body Strong 14 |
@@ -43,8 +43,8 @@ the map canvas draws the same tokens in pixels. "Desktop" and "Glove" are the tw
 | Map legend | 4 | 8 h, 4 v | 1 | content | Small 12 |
 | Map zoom controls | 8 (buttons) | as buttons | 1 | 32 / 56 | Body Strong 14 |
 | Map drone label | 0 (square box) | 3 px | 1 px; 2 px when selected | 22 px | Small 12; semi-bold when selected |
-| Map symbols | — | — | arrowhead 10 px half-size; halo 24 px radius, 3 px ring; velocity line 2 px; distance rings 1 px; geofence 1 px dashed | — | — |
-| Side panel / roster panel | none (full height) | 8 / 16 | none | full height; 300 / 240 dp wide | — |
+| Map symbols | n/a | n/a | arrowhead 10 px half-size; halo 24 px radius, 3 px ring; velocity line 2 px; distance rings 1 px; geofence 1 px dashed | n/a | n/a |
+| Side panel / roster panel | none (full height) | 8 / 16 | none | full height; 300 / 240 dp wide | n/a |
 
 ## What this shows
 

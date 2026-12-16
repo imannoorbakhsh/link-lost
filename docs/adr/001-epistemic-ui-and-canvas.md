@@ -11,14 +11,14 @@ The demo also has to run on desktop and in the browser (Kotlin/Wasm) with no API
 
 ## Decision
 
-1. **Every telemetry value is an `Epistemic<T>`**: `Verified`, `Stale`, `Extrapolated` or `Lost`.
+1. Every telemetry value is an `Epistemic<T>`: `Verified`, `Stale`, `Extrapolated` or `Lost`.
    One pure policy (`EpistemicPolicy`) assigns the state from the measurement age and GNSS fix:
    under 2 s is Verified, then Stale, and Lost from 60 s. Position is Extrapolated whenever GNSS is
    jammed or the report is stale, and its uncertainty radius grows with time since the last good fix.
-2. **Each state has four redundant cues**, defined once in the design system (`EpistemicKind.style()`):
+2. Each state has four redundant cues, defined once in the design system (`EpistemicKind.style()`):
    colour (verified / stale / estimated / lost), line style (solid / dashed / dotted / long-dash), an icon,
    and words including "Last seen mm:ss". Colour is never the only cue (WCAG 1.4.1).
-3. **The map is drawn on Compose `Canvas`**: grid, procedural terrain contours (marching squares in
+3. The map is drawn on Compose `Canvas`: grid, procedural terrain contours (marching squares in
    `:core`), geofence, routes, APP-6 style drone symbols with a line ahead, last-fix outlines, range rings and uncertainty rings. Markers and rings use the same line
    style as their trust state, so the map and the panels read the same way.
 

@@ -15,14 +15,14 @@ being delivered and executed long after the operator's intent changed.
   (the operator withdrew it before it was sent; added later, see ADR 003).
   `CommandLifecycle` is the only code that changes status and it rejects any other transition.
   Terminal states are final.
-- **Success is shown only on `Acknowledged`**, i.e. after the drone's reply arrives.
+- Success is shown only on `Acknowledged`, i.e. after the drone's reply arrives.
   `Sent` reads "awaiting acknowledgement"; it never shows a check mark.
-- **Queued commands expire 20 s after creation.** Expiry is checked before sending in each tick, so a
+- Queued commands expire 20 s after creation. Expiry is checked before sending in each tick, so a
   command can't go out at the boundary. The drone also refuses any command that arrives after its
   expiry, so latency can't make it fire late either.
 - A sent command with no reply after 8 s becomes `TimedOut` with the reason "outcome unknown". The UI
   tells the operator to check the drone's reported mode rather than guess.
-- **Retry creates a new command** with a fresh expiry and a `retryOf` link. The original keeps its
+- Retry creates a new command with a fresh expiry and a `retryOf` link. The original keeps its
   terminal state, so the history stays honest. Failed and TimedOut can both be retried.
 - Failures and timeouts raise a decision card (Retry / Dismiss) in the docked queue. Never a modal.
 

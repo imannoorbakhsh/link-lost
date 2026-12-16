@@ -11,16 +11,16 @@
 - Their attention is split. They glance at the console between other tasks rather than watching it continuously.
 - They may wear gloves (tablet use), work in bright daylight or at night, and act under time pressure.
 - They understand the mission and the drones, but not the internals of the radio link or GNSS.
-- **The core risk:** acting on information that *looks* current but isn't, or believing a command worked when it didn't.
+- The core risk: acting on information that *looks* current but isn't, or believing a command worked when it didn't.
 
 ## Main tasks (assumed, in priority order)
 
-1. **Know what is true now.** Which drones are reporting live, which are stale or estimated, which are lost.
-2. **Notice what needs a decision**, without hunting for it.
-3. **Act on a drone:** hold, resume, return home. Know whether the drone has actually done it.
-4. **Recover from link loss:** decide what each drone should do when the link is down and when it returns.
-5. **Change a mission:** edit a route, check it, send it, confirm it arrived.
-6. **Check what a drone sees:** the camera feed, and how old the picture is.
+1. Know what is true now. Which drones are reporting live, which are stale or estimated, which are lost.
+2. Notice what needs a decision, without hunting for it.
+3. Act on a drone: hold, resume, return home. Know whether the drone has actually done it.
+4. Recover from link loss: decide what each drone should do when the link is down and when it returns.
+5. Change a mission: edit a route, check it, send it, confirm it arrived.
+6. Check what a drone sees: the camera feed, and how old the picture is.
 
 ## Main flows
 

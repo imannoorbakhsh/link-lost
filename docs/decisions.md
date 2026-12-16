@@ -6,7 +6,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Modules
 
-- **`core`** (Kotlin Multiplatform, jvm + wasmJs, no Compose): contracts (`Epistemic`, `Command`), the sim, and the console facade.
+- `core` (Kotlin Multiplatform, jvm + wasmJs, no Compose): contracts (`Epistemic`, `Command`), the sim, and the console facade.
   The sim lives in `dev.linklost.core.sim` and every type there is `internal`, so UI modules *cannot* import sim internals.
   The compiler enforces it, not a convention.
 - The only public way into the sim is `ConsoleSimulation` / `ConsoleController`, which publish `ConsoleSnapshot`.
@@ -28,7 +28,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - Defence in depth: the drone also refuses any command that arrives after its expiry. An old command can't fire late even if it was sent at 19.9 s with high latency.
 - Sent commands with no reply time out after 8 s (the round trip with extra latency is 5.4 s). TimedOut means "outcome unknown", and the card says so.
   A reply that arrives after TimedOut is ignored, because TimedOut is terminal. The mode telemetry shows what actually happened.
-- **Retry = a new command** with a fresh 20 s expiry and `retryOf` pointing at the original, so the original keeps its terminal state.
+- Retry = a new command with a fresh 20 s expiry and `retryOf` pointing at the original, so the original keeps its terminal state.
   Both Failed and TimedOut can be retried (the spec only names Failed; retrying a timeout is the same operator need).
 - To get a reproducible Failed path, the drone refuses `Resume route` below a 25 % battery reserve. Plover starts at 24 %.
 
@@ -68,18 +68,18 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - Twice a Gradle daemon was left orphaned and held the cache lock. Builds also stalled intermittently in Kotlin compile tasks
   (`:shared:compileKotlinJvm`, `:designsystem:compileKotlinWasmJs`, `:shared:compileKotlinWasmJs`).
 - 2026-12-10, time-boxed investigation (about 15 min):
-  - **Not memory.** `jstat` during a stall showed under 1.5 s of total GC time.
-  - **Not stale Kotlin daemon session files.** Three cold runs passed with up to four stale `.run` files present.
-  - **Not reproducible on demand.** 5 warm and 3 cold re-runs all passed.
-  - **Two stalls caught live with `jhsdb jstack`** (`jstack` itself could not attach). Both times the compiler thread
+  - Not memory. `jstat` during a stall showed under 1.5 s of total GC time.
+  - Not stale Kotlin daemon session files. Three cold runs passed with up to four stale `.run` files present.
+  - Not reproducible on demand. 5 warm and 3 cold re-runs all passed.
+  - Two stalls caught live with `jhsdb jstack` (`jstack` itself could not attach). Both times the compiler thread
     was blocked inside a native Windows file call while writing output: `SetEndOfFile` (JVM class output) and
     `CreateFile` (Wasm output). The OS file layer did not return. This is not compiler logic.
   - Windows Defender real-time/on-access scanning is on (`MsMpEng`), and the OneDrive sync service is running.
-- **Probable cause (not proven):** a filesystem filter driver (antivirus scanning) holding freshly written build outputs.
+- Probable cause (not proven): a filesystem filter driver (antivirus scanning) holding freshly written build outputs.
   Proving it needs admin tools that show which driver holds the handle.
-- **Recommended fix (needs the machine owner, system-wide security setting, not changed by me):** exclude the project
+- Recommended fix (needs the machine owner, system-wide security setting, not changed by me): exclude the project
   folder, `~/.gradle` and `~/.konan` from Defender real-time scanning, as Gradle's performance guide suggests.
-- **Mitigations in the repo:** test tasks time out after 4 minutes. A stalled build is recovered by killing the Gradle and
+- Mitigations in the repo: test tasks time out after 4 minutes. A stalled build is recovered by killing the Gradle and
   Kotlin daemons and re-running; the second attempt has passed every time so far.
 
 ### Follow-up (2026-12-10 morning)
@@ -179,7 +179,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   of its own; the main license covers the design system's visual components and style guides.
 - Took four surface layers (`bg`, `header`, `surface`, `selected`) and the hues of four status colours. Kept hue and saturation,
   moved only lightness until every text pair is ≥ 4.5:1 on every layer (solver: keep hue, step HSL lightness). Values in `credits.md`.
-- **Trust states got their own tokens** (`verified`, `stale`, `estimated`, `lost`), separate from `ok`/`warn`/`danger`, which commands
+- Trust states got their own tokens (`verified`, `stale`, `estimated`, `lost`), separate from `ok`/`warn`/`danger`, which commands
   and severities keep. Reason: before, "estimated" used the interactive accent, so an uncertainty ring looked like a selection.
   `ContrastTest` now checks every foreground on all four layers and asserts that estimated ≠ accent and the four trust colours differ.
 - Meanings stay ours; no claim of Astro compliance.
@@ -207,10 +207,10 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Fixed: "No link" card after the link was back (2026-12-12, afternoon)
 
-- **Root cause:** link-loss cards were raised purely on time since last telemetry (≥ 30 s) and nothing ever withdrew them, so with
+- Root cause: link-loss cards were raised purely on time since last telemetry (≥ 30 s) and nothing ever withdrew them, so with
   the default 30 s drop the card fired on the last tick of the outage. When the drones reported 0.3 s later, it stayed on screen
   as a critical "No link" card on a healthy link.
-- **Fix:** a drone that reports again leaves any open link-loss card; an empty card closes (`SimEngine.withdrawFromLinkCards`).
+- Fix: a drone that reports again leaves any open link-loss card; an empty card closes (`SimEngine.withdrawFromLinkCards`).
   Tests first: `noLinkCardSurvivesOnceTheDronesReportAgain` and `aDroneThatReportsAgainLeavesTheGroupedCard` failed, then passed.
 - Two older tests (`aSecondOutageGetsItsOwnCard`, `ConsoleUiTest.recoveryCardAppearsAfterThirtySecondsOfLostLink`) looked for the
   card 31 s into a 30 s outage, i.e. they depended on the bug. They now extend the outage so the link is still down when they look.
@@ -224,27 +224,27 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ## 2026-12-12 (evening): map symbols, map polish, restraint, layout experiment
 
-- **Structured reconnect report.** `DecisionCard.reconnect: ReconnectReport` carries per-drone drift (metres and an 8-point
+- Structured reconnect report. `DecisionCard.reconnect: ReconnectReport` carries per-drone drift (metres and an 8-point
   `CompassPoint`, null under 1 m) and battery before/after. `detail` is derived from it for screen readers; the UI parser
   (`ReconnectSummary`) is gone.
-- **Velocity is derived, not invented.** The console snapshot has no velocity (and `core/` stayed frozen for the map work), so
+- Velocity is derived, not invented. The console snapshot has no velocity (and `core/` stayed frozen for the map work), so
   `MotionTracker` divides the distance between reported positions by the time between them over a 1–3 s window. No new
   report means no new sample: during an outage the last motion stays and is drawn in the drone's trust style. Cost: a turn
   shows up about three seconds late.
-- **Shape carries trust on the map.** Verified = filled arrowhead; stale = hollow dashed arrowhead; estimated = open chevron
+- Shape carries trust on the map. Verified = filled arrowhead; stale = hollow dashed arrowhead; estimated = open chevron
   (solid stroke: a dotted 16 px chevron read as noise) inside the dotted, to-scale uncertainty ring; lost = crossed circle, no
   direction. The heading cones are gone: the symbol is directional and the 30-second line shows where it is going.
-- **One label placement pass** for drone labels, "Home", "Geofence" and ring distances, kept clear of symbols, velocity lines,
+- One label placement pass for drone labels, "Home", "Geofence" and ring distances, kept clear of symbols, velocity lines,
   the zoom controls and the legend, with an 8 px edge margin. Unpushed positions are preferred, which fixed labels squashed
   against the right edge in narrow; a label pushed away from its drone gets a hairline leader.
-- **Hierarchy.** Selected and problem drones (not verified, or named on a warning/critical card) are full size with boxed
+- Hierarchy. Selected and problem drones (not verified, or named on a warning/critical card) are full size with boxed
   labels; healthy ones are 80 % size with quiet labels. Only the selected drone's route shows waypoints. New `grid` token,
   calmer contours, hairline geofence; a test keeps decoration quieter than every state colour.
-- **Restraint.** Quiet `Emphasis` for settings; healthy statuses without outlines; section titles demoted; title 18 → 16 sp;
+- Restraint. Quiet `Emphasis` for settings; healthy statuses without outlines; section titles demoted; title 18 → 16 sp;
   Situation split into short labels in an 84 dp column. Per-screen questions: `docs/design-review/step3-restraint/NOTES.md`.
-- **Layout experiment** (full-bleed map, floating panels, docked commands) built in a copy, not merged; see
+- Layout experiment (full-bleed map, floating panels, docked commands) built in a copy, not merged; see
   `docs/layout-comparison.md`. Recommendation: keep the docked layout, consider a command dock.
-- **Build stalls** happened again (compile tasks hung in Windows file calls); each was recovered with the known workaround.
+- Build stalls happened again (compile tasks hung in Windows file calls); each was recovered with the known workaround.
 
 ## 2026-12-13: core run
 
@@ -259,7 +259,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   or by its status) with "Cancelled by the operator; the drone refused it." Replies to a cancelled command are ignored,
   because the ground only acts on replies to `Sent` commands.
 - Cancelled commands raise no decision card and are not counted as pending, so the same command can be issued again.
-- **Test edited on purpose:** `CommandLifecycleTest.transitionTableIsExactlyTheLegalSet` lists every legal transition; it now
+- Test edited on purpose: `CommandLifecycleTest.transitionTableIsExactlyTheLegalSet` lists every legal transition; it now
   includes `Queued -> Cancelled`, because adding that transition is the point of this step.
 - UI (minimal control, visuals otherwise unchanged): a "Cancel" button under a queued command in the dock, with the semantic
   label "Cancel queued <command> for <drone>"; it inherits the 56 dp minimum target in glove mode (tested).
@@ -330,14 +330,14 @@ treat a pair as too close. The columns are typical vision, deuteranopia (green-b
 
 ### Where the build differs from Figma, and why
 
-- **Commands:** Hold, Resume, Return. Core has no Loiter or Land, and core was frozen. No digits on the buttons: `1`–`4` select drones.
-- **Figures:** only what the snapshot has. No satellite count, no latitude and longitude (local metres instead), no battery on arrival
+- Commands: Hold, Resume, Return. Core has no Loiter or Land, and core was frozen. No digits on the buttons: `1`–`4` select drones.
+- Figures: only what the snapshot has. No satellite count, no latitude and longitude (local metres instead), no battery on arrival
   (battery now instead). Time home is the straight-line distance at the current speed, marked "≈". `DataHonestyTest` feeds
   unusual values and checks that the screen follows.
-- **Recommended** marks the first choice core offers for a card. Retry is never recommended: repeating a command whose outcome is
+- Recommended marks the first choice core offers for a card. Retry is never recommended: repeating a command whose outcome is
   unknown should be a deliberate choice.
-- **Restored card:** no drift outlines on the map. The report holds distance and direction, not the estimated position itself.
-- **Kept although Figma leaves them out:** Chaos, zoom and Fit, faint contours, Edit route.
+- Restored card: no drift outlines on the map. The report holds distance and direction, not the estimated position itself.
+- Kept although Figma leaves them out: Chaos, zoom and Fit, faint contours, Edit route.
 
 ### Figma parity (design-tokens/figma-export.json)
 
