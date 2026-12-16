@@ -107,8 +107,12 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Grouped link-loss cards
 
-- One card per **shared cause**. All drones share one link, so drones whose last packet arrived on the same tick lost the same link.
-  The card key is that tick (`link-<lastRx>`); a later outage gets a new card.
+- One card per shared cause. Each drone has its own link. Every outage records its cause when it starts (`all@5100` for a fleet-wide
+  drop, `relay2@5100` for the relay, `drone3@5100` for one drone), and a drone routed through a down relay takes the relay's cause.
+  Drones silent for 30 s or more with the same cause share a card; a drone silent without a recorded cause (heavy packet loss) is
+  grouped by the tick it went silent (`rx<tick>`).
+- The card key is `link-<since>-<cause>`, where `since` is the earliest last report in the group. Two outages that start together
+  but have different causes get separate cards. When the relay's outage cut the others off, the title names the relay.
 - Choices: *All: Return home* / *All: Hold position* / *Dismiss*, plus one row per drone (Return home, Hold). Resume route is only in the command dock.
   A per-drone action issues that command and removes only that drone. The card is rebuilt with the new count and title, and a single remaining
   drone gets the plain single-drone actions. The card closes when no drones are left.
