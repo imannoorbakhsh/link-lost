@@ -16,8 +16,6 @@ dependencies {
 
     implementation(libs.compose.ui)
     implementation(libs.kotlinx.coroutinesSwing)
-
-    implementation(libs.compose.uiToolingPreview)
 }
 
 compose.desktop {
