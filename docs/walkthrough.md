@@ -49,7 +49,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 ## 3. Known weaknesses (honest list)
 
 - **Testing reach:**
-  - 238 JVM tests (core 98, designsystem 31, shared 109), a scripted browser smoke test, and pointer tests on the map.
+  - 244 JVM tests (core 101, designsystem 31, shared 112), a scripted browser smoke test, and pointer tests on the map.
   - **No** wasm unit tests in a browser, and **no** Android instrumented tests.
   - The Android build was checked by a manual emulator walk; the desktop app was never clicked through by hand.
   - The latest commits are not pushed, so CI has not run on them. The Android CI job has never run on GitHub; the Android build was run locally once.
