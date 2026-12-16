@@ -84,15 +84,10 @@ internal object SimEngine {
         when (action) {
             // Commands for drones that do not exist are ignored at intake; they would otherwise fail on delivery.
             is ConsoleAction.IssueCommand -> if (w.hasDrone(action.droneId)) issue(w, action.droneId, action.kind, retryOf = null) else w
-            is ConsoleAction.UploadRoute ->
-                if (w.hasDrone(
-                        action.droneId,
-                    )
-                ) {
-                    issue(w, action.droneId, CommandKind.UploadRoute, retryOf = null, route = action.waypoints)
-                } else {
-                    w
-                }
+            is ConsoleAction.UploadRoute -> {
+                val known = w.hasDrone(action.droneId)
+                if (known) issue(w, action.droneId, CommandKind.UploadRoute, retryOf = null, route = action.waypoints) else w
+            }
             is ConsoleAction.RetryCommand -> retry(w, action.commandId)
             is ConsoleAction.CancelCommand -> cancel(w, action.commandId)
             is ConsoleAction.ResolveDecision -> resolve(w, action.cardId, action.choice)
@@ -328,6 +323,7 @@ internal object SimEngine {
                 val battery = d.faults.frozenBattery
                 // The drone stamps readings with its own clock, which may be off by the link's clock offset.
                 val clock = w.link(d.id).clockOffsetMs
+                val frame = d.faults.frozenFrame ?: VideoFrame(d.estimatedPosition, d.headingDeg, w.nowMs)
                 transmit(w, d.id, CHANNEL_TELEMETRY) { at ->
                     TelemetryPacket(
                         deliverAtMs = at,
@@ -343,13 +339,7 @@ internal object SimEngine {
                         lastGnssFixAtMs = d.lastGnssFixAtMs,
                         waypointIndex = d.waypointIndex,
                         batteryMeasuredAtMs = (battery?.second ?: w.nowMs) + clock,
-                        videoFrame =
-                            (d.faults.frozenFrame ?: VideoFrame(d.estimatedPosition, d.headingDeg, w.nowMs)).let {
-                                it.copy(
-                                    capturedAtMs =
-                                        it.capturedAtMs + clock,
-                                )
-                            },
+                        videoFrame = frame.copy(capturedAtMs = frame.capturedAtMs + clock),
                         seq = w.tick,
                     )
                 }
@@ -443,15 +433,8 @@ internal object SimEngine {
         // At most once: a duplicate or a retransmission gets the answer the first copy got, and nothing runs again.
         if (command.id in drone.handled) {
             val again = drone.handled.getValue(command.id)
-            return w.copy(
-                inFlight =
-                    w.inFlight +
-                        transmit(
-                            w,
-                            drone.id,
-                            CHANNEL_REPLY,
-                        ) { at -> CommandReply(at, drone.id, command.id, again == null, again) },
-            )
+            val reply = transmit(w, drone.id, CHANNEL_REPLY) { at -> CommandReply(at, drone.id, command.id, again == null, again) }
+            return w.copy(inFlight = w.inFlight + reply)
         }
         val refusal =
             when {
@@ -464,22 +447,10 @@ internal object SimEngine {
                 command.kind == CommandKind.UploadRoute -> routeRefusal(command.route.orEmpty(), w.map.geofence)
                 else -> null
             }
-        val updated =
-            (
-                if (refusal ==
-                    null
-                ) {
-                    execute(drone, command)
-                } else {
-                    drone
-                }
-            ).let { it.copy(handled = it.handled + (command.id to refusal)) }
-        val replies =
-            transmit(
-                w,
-                drone.id,
-                CHANNEL_REPLY,
-            ) { at -> CommandReply(at, drone.id, command.id, accepted = refusal == null, reason = refusal) }
+        val acted = if (refusal == null) execute(drone, command) else drone
+        val updated = acted.copy(handled = acted.handled + (command.id to refusal))
+        val accepted = refusal == null
+        val replies = transmit(w, drone.id, CHANNEL_REPLY) { at -> CommandReply(at, drone.id, command.id, accepted, reason = refusal) }
         return w.copy(drones = w.drones.map { if (it.id == updated.id) updated else it }, inFlight = w.inFlight + replies)
     }
 
