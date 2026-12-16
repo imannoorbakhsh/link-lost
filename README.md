@@ -69,6 +69,10 @@ Requires JDK 21 (JetBrains Runtime 21 recommended). On Windows use `gradlew.bat`
 
 More: [`docs/decisions.md`](docs/decisions.md) (running log), [`AGENTS.md`](AGENTS.md) (rules for contributors and coding agents).
 
+## How this was built
+
+I set the design system, the rules and the gate; AI agents wrote most of the code inside them: [how this was built](docs/how-this-was-built.md).
+
 ## Built with
 
 Kotlin 2.5 Multiplatform and Compose Multiplatform 1.13 (desktop + Kotlin/Wasm). The map is hand-drawn on Compose Canvas: no map SDK, no API keys.
