@@ -111,7 +111,11 @@ fun DrawScope.drawHome(
 fun DrawScope.homeBounds(at: Offset): Rect = Rect(at.x - 9 * density, at.y - 33 * density, at.x + 9 * density, at.y + density)
 
 /** Size of a chip drawn by [drawChip] around [word]. Same measures as [StateChip], for places where only Canvas can draw. */
-fun DrawScope.chipSize(word: TextLayoutResult): Size = Size(word.size.width + 36f * density, 22f * density)
+fun DrawScope.chipSize(word: TextLayoutResult): Size {
+    val l = Tokens.layout
+    val width = l.chipPad + l.icon + l.chipPad + Tokens.spacing.sm
+    return Size(word.size.width + width.toPx(), (l.icon + l.chipPad).toPx())
+}
 
 /** A [StateChip] on Canvas: border style, glyph and word. */
 fun DrawScope.drawChip(
@@ -121,19 +125,22 @@ fun DrawScope.drawChip(
     palette: Palette,
     background: Color,
 ) {
-    val u = density
+    val l = Tokens.layout
+    val line = Tokens.strokes.hairline.toPx()
+    val pad = l.chipPad.toPx()
+    val icon = l.icon.toPx()
     val size = chipSize(word)
     val color = palette.color(style.tone)
     drawRoundRect(
         color,
-        topLeft + Offset(u / 2, u / 2),
-        Size(size.width - u, size.height - u),
-        CornerRadius(4 * u),
-        Stroke(u, pathEffect = style.line.pathEffect(u)),
+        topLeft + Offset(line / 2, line / 2),
+        Size(size.width - line, size.height - line),
+        CornerRadius(Tokens.radii.md.toPx()),
+        Stroke(line, pathEffect = style.line.pathEffect(density)),
     )
-    val glyph = topLeft + Offset(6 * u, 3 * u)
-    inset(glyph.x, glyph.y, this.size.width - glyph.x - 16 * u, this.size.height - glyph.y - 16 * u) {
+    val glyph = topLeft + Offset(pad, pad / 2)
+    inset(glyph.x, glyph.y, this.size.width - glyph.x - icon, this.size.height - glyph.y - icon) {
         drawGlyph(style.glyph, color, background)
     }
-    drawText(word, topLeft = topLeft + Offset(28 * u, (size.height - word.size.height) / 2))
+    drawText(word, topLeft = topLeft + Offset(pad + icon + pad, (size.height - word.size.height) / 2))
 }
