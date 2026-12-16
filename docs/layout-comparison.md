@@ -1,14 +1,12 @@
 # Layout comparison: docked panels (current) vs full-bleed map with floating panels (experiment)
 
-The experiment lives in a separate copy of the project (`../NestAI-layout-experiment`, not merged, no git). It changes only
+I built the experiment in a separate copy of the project and did not merge it. It changes only
 the wide layout: the map fills the window under a thin status strip, the roster and the decision queue float over it as
 cards, the selected drone's details sit under the queue, and the commands are docked at the bottom centre. Narrow keeps the
 stacked layout. Every semantic label, action and test tag is kept. In the copy: ktlint, designRules, all 142 JVM tests and
 the desktop and web builds pass (2026-12-12). This is a judgement from renders, not from users: nobody has tried either.
 
-Renders: `docs/design-review/step4-layout-experiment/`. The pairs at a realistic window size are in `at-1440x900/`
-(`current-*` vs `experiment-*`). `current/` and `experiment/` are the full review set (4 states × day, night, glove, narrow),
-rendered in tall frames.
+Renders at a realistic window size: `docs/design-review/step4-layout-experiment/at-1440x900/` (`current-*` next to `experiment-*`).
 
 ## The three questions
 

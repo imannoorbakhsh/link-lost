@@ -1,89 +1,65 @@
-# Design review, 2026-12-10
+# Design review notes
 
-Goal: on every screen, *what is wrong* and *what to do next* must be obvious first.
-I reviewed all 15 rendered states (`./gradlew :desktopApp:screenshots`) for hierarchy, spacing, alignment and wording.
-The before/after pairs below are the screens where something changed. `before/` is the commit before this pass.
+How the console changed after I looked at it critically. On every screen, what is wrong and what to do next should be obvious first. I reviewed rendered screens (`./gradlew :desktopApp:screenshots`) for hierarchy, spacing, alignment and wording, and kept the before and after renders for the passes that changed something. None of this is user research: it is my own review, and no operator has seen the app.
 
-## Fixed
+## First pass: order and wording
 
-| # | Problem | Fix | See |
-| --- | --- | --- | --- |
-| 1 | **Decisions were buried.** In "link lost" the critical cards sat below telemetry and command buttons, at the bottom of the side panel, so the next action was off screen at 1440×900. | Side panel order is now Situation → Decisions → selected drone. Order = priority. | `03`, `11` |
-| 2 | **Ragged Situation lines.** A long "Stale / estimated" value wrapped into a right-floating block, detached from its label. | The value takes the remaining width and wraps left-aligned; multi-line rows align to the top. | `03`, `06`, `11` |
-| 3 | **Telemetry footnotes wrapped onto two lines** ("Stale · Last seen 00:35 ago") in the half-width columns. | Wording is now "Last seen mm:ss", matching the spec, so it fits on one line. Screen-reader map text keeps "ago". | `03`, `06` |
-| 4 | **First visit had no orientation.** Nothing said what this is or where to start. | One-line banner, "A simulated drone console. See what happens when the link drops:", with one primary action (Run 50-second scenario) and one secondary action (Explore on my own). Added in the guided-scenario task, captured here. | `00` |
+`before/` is the commit before this pass, `after/` is the result.
 
-## Checked, left as is
-
-- The top bar reads left to right: identity (Link Lost / SIMULATION) → mission clock → link, GNSS and latency state → actions. State badges use icon + word + line style + colour.
-- Spacing is all on the 4/8 scale via tokens (`designRules` fails the build otherwise). No alignment drift found in roster rows or cards.
-- Day and night pass the contrast tests for every pair in use (`ContrastTest`).
-
-## Next (not done)
-
-1. ~~One link-loss card per drone is noisy.~~ **Done** (grouped link-loss cards): one card per shared cause, with group actions and a row per drone.
-2. The Commands keyboard hint wraps onto two lines at 300 dp. Shorten it, or show it once in the top bar.
-3. Labels avoid each other and markers, but can still cover an uncertainty ring.
-
-## State matrix review (2026-12-10, afternoon)
-
-Six states × four variants: 24 renders in `docs/screenshots/states/` (`./gradlew :desktopApp:screenshots`).
-States: video live, video stale, video lost, route review, route blocked, grouped link-loss card. Variants: day, night, glove (night), narrow (day).
-I reviewed each state through a 2×2 contact sheet (written to `desktopApp/build/screenshot-sheets/`, not committed) and opened the problem renders at full size.
-
-| Problem | Fix | Before / after |
+| Problem | Fix | Renders |
 | --- | --- | --- |
-| **Stale video unreadable at night.** The frozen frame's terrain used the *decorative* `contour` token (near-invisible at night by design), then a 55 % dimming layer. | Terrain in the feed uses the readable `muted` tone (here it is content, not decoration); dimming lowered to 30 %. The dashed amber border and "STILL FRAME · mm:ss old" still mark it as stale. | `states-before/video-stale-sheet.png` → `states-after/video-stale-sheet.png` |
-| **Glove grouped card filled the panel.** 4 drones × 3 full-width 56 dp buttons. | Per-drone actions wrap instead of stacking, and use short verbs (*Home / Hold / Resume*) because the row is already headed by the drone's name. Group actions stay full width. Every target is still ≥ 56 dp. | `states-before/grouped-cards-sheet.png` → `states-after/grouped-cards-sheet.png` |
+| In "link lost" the critical cards sat below telemetry and command buttons, so the next action was off screen at 1440×900. | The side panel now reads Situation, decisions, then the selected drone. Order follows priority. | `03`, `11` |
+| A long "stale / estimated" value wrapped into a right-floating block, detached from its label. | The value takes the remaining width and wraps left-aligned. | `03`, `06`, `11` |
+| Telemetry footnotes wrapped onto two lines in the half-width columns. | The wording is now "Last seen mm:ss". Screen-reader map text keeps "ago". | `03`, `06` |
+| First visit gave no orientation. | One line says what this is, with one primary action (run the 50-second scenario) and one secondary (explore on my own). | `00` |
 
-Checked and fine in all four variants: live video, lost video (empty frame + "NO VIDEO · last frame mm:ss ago"), route review, route blocked
-(red waypoint on the map, flagged in the list, Send disabled).
+Checked and left as is: the top bar reads identity, mission clock, link, GNSS and latency, then actions. Spacing is on the 4/8 scale through tokens, and `designRules` fails the build otherwise. Day and night pass the contrast tests for every pair in use (`ContrastTest`).
 
-Seen, not fixed here (moved to the clutter pass): in narrow width the top bar clips "Run scenario" at the edge (it scrolls sideways).
+## State matrix
 
-## Clutter pass (2026-12-10, afternoon)
+Six states in four variants (day, night, glove, narrow), 24 renders in `docs/screenshots/states/`: video live, video stale, video lost, route review, route blocked and the grouped link-loss card.
 
-For each screen: the operator's main question, then what didn't help answer it. Before/after: `clutter-before/` → `clutter-after/`
-(01 normal night, 03 link lost night, 10 glove day, 11 narrow link lost).
+| Problem | Fix | Renders |
+| --- | --- | --- |
+| Stale video was unreadable at night. The frozen frame used the decorative contour colour, then a 55 % dimming layer. | The terrain uses the readable muted colour and the dimming is 30 %. The dashed amber border and "STILL FRAME" label still mark it as stale. | `states-before/` and `states-after/`, `video-stale-sheet.png` |
+| In glove mode the grouped card filled the panel (4 drones × 3 full-width 56 dp buttons). | Per-drone actions wrap and use short verbs, since the row already names the drone. Group actions stay full width and every target is still 56 dp or more. | `states-before/` and `states-after/`, `grouped-cards-sheet.png` |
+
+Live video, lost video, route review and route blocked were fine in all four variants.
+
+## Clutter pass
+
+For each screen I wrote down the operator's main question, then what did not help answer it. Renders: `clutter-before/` and `clutter-after/`.
 
 | Screen | Main question | Removed or demoted |
 | --- | --- | --- |
-| Normal supervision | "Is everything OK?" | Empty "Stale: none" and "Lost: none" lines are hidden; "Current" reads "all 4 drones". Map labels drop the redundant "· Verified". |
-| Link lost / GNSS jammed | "What do I do now?" | "Kestrel ±111 m, Heron ±111 m, …" becomes "all 4 drones ±111 m". The four identical "Stale · Last seen" footnotes become one line. Map labels shorten to "1 Kestrel · ±110 m". The grouped card is compact, so the next card and the selected drone are back above the fold. |
-| Top bar (all) | "What's the link/GNSS state?" | "Run scenario" (a demo tool) moved into the Chaos drawer, which also stops narrow width clipping it. |
-| Commands (desktop) | "What can I do with this drone?" | The 2-line keyboard paragraph is gone; the roster header says "Keys 1–4 · Space holds", and the confirm box already shows Shift+Enter / Esc. |
+| Normal supervision | Is everything OK? | Empty "Stale: none" and "Lost: none" lines are hidden. Map labels drop the redundant "Verified". |
+| Link lost or GNSS jammed | What do I do now? | Four identical per-drone footnotes became one line, and map labels got shorter. The grouped card is compact, so the next card and the selected drone are back above the fold. |
+| Top bar | What is the link and GNSS state? | "Run scenario" (a demo tool) moved into the Chaos drawer, which also stops it clipping at narrow width. |
+| Commands | What can I do with this drone? | The two-line keyboard paragraph is gone. The roster header says "keys 1–4" and the confirm step already shows Shift+Enter and Esc. |
 
-Not changed: roster badges (four identical "Verified" badges still say something per drone), decision-card detail text, the video panel.
+Not changed: the roster badges (four identical "Verified" badges still say something per drone), the decision-card detail text and the video panel.
 
-## 2026-12-12: colours, surfaces, telemetry
+## Colours, surfaces, telemetry, reconnect
 
-Renders: `./gradlew :desktopApp:screenshots`, eight states × day / night / glove / narrow. Contact sheets per step:
-`step0-baseline/` (before any change), `step1-colors/before|after`, `step2-telemetry/before|after`.
-Two states were added to the matrix: `jammed-link-lost` and `reconnect-card`. The reconnect card had never been rendered before.
+| Problem | Change |
+| --- | --- |
+| Estimated positions used the same blue as buttons and selection. | Estimated has its own colour (teal by day, cyan at night), plus the dotted line, the ≈ sign and the word. |
+| Panels, top bar and map were nearly one flat layer. | Four layers: map, top bar, panels, selected row. |
+| Telemetry was a 2×2 grid where numbers did not line up and units sat inside values. | One table with a label column, right-aligned tabular numbers and muted units. Position is split into East and North. |
+| The reconnect card had one long text line per drone, with "(-1)" wrapping onto its own line. | Per-drone drift and battery badges, and expired commands in a warning line. |
 
-| Step | Problem seen | Change |
+## Two bugs found by looking at renders
+
+| Problem | Fix | Renders |
 | --- | --- | --- |
-| 1 | Estimated positions used the same blue as buttons and selection. | Own `estimated` colour (teal day, cyan night), plus the existing dotted line, ≈ and the word. |
-| 1 | Panels, top bar and map were nearly one flat layer. | Four layers: map (`bg`), top bar (`header`), panels (`surface`), selected row (`selected`). |
-| 2 | Telemetry was a 2×2 grid; numbers did not line up and units were mixed into values. | One table: label column, right-aligned tabular numbers, muted units; East / North rows. |
-| 2 | Reconnect card: one long text line per drone, with "(-1)" wrapping onto its own line in a 300 dp panel. | Per-drone drift and battery badges; expired commands in a warning line. |
-| 2 | First badge version ("−1 % · now 91 %") wrapped below the drift badge, so each drone took two lines. | Shortened to "−1 %"; the battery glyph names it. |
+| A critical "No link" card stayed on screen after the link was back. Link-loss cards were raised on time since last telemetry and nothing withdrew them. | A drone that reports again leaves its link-loss card, and an empty card closes. Two tests failed first, then passed. Details are in `decisions.md`. | `fix-link-card/` |
+| In glove mode the reconnect card's battery badge wrapped alone under the callsign. | Both badges wrap as one pair. | `glove-reconnect/` |
 
-Seen, not fixed: the "Geofence" and "Home" map labels touch in the narrow layout (label placement is step 3, not done). The
-"No link" card bug was fixed later the same day (see `fix-link-card/` and `glove-reconnect/`).
+## Layout experiment
 
-## 2026-12-12 (evening): map symbols, polish, restraint, layout experiment
+I tried a full-bleed map with floating panels against the docked rails. The comparison and the reason for keeping the docked layout are in [`../layout-comparison.md`](../layout-comparison.md). The renders are in `step4-layout-experiment/at-1440x900/`.
 
-Review set per step (normal, link lost, GNSS jammed, reconnect × day, night, glove, narrow), each with `before/` and `after/`:
-`step3-restraint/` (with `NOTES.md`),
-`step4-layout-experiment/` (`current/`, `experiment/`, and realistic `at-1440x900/` pairs). The original baseline is
-`step0-baseline/`. Frames are tall so the whole side panel is in view; that leaves empty map space above and below the
-mission area, which a real 900 px window does not have (see the `at-1440x900/` renders).
+## Still open
 
-## Archived outside the repo
-
-The repo keeps its images under 50 MB. These review sets were moved, not deleted, to `../NestAI-design-review-archive/design-review/`
-(next to the repo folder on the author's machine, still in git history): `step1-structured-reconnect/`, `step1-map-symbols/`, `step2-map-polish/`,
-`dense2-tokens/`, `dense3-screens/` and `dense4-command-dock/`. The first three were renders of the steps named in the review list above; the
-`dense*` sets are intermediate renders of the density pass that no document cites. The current screens are always in
-`docs/screenshots/`, regenerated by `./gradlew :desktopApp:screenshots`.
+- Map labels avoid each other and the markers, but can still cover an uncertainty ring.
+- The Figma map is simplified compared with the app, as `decisions.md` records.
