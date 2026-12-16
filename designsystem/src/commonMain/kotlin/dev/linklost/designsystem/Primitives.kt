@@ -71,7 +71,9 @@ enum class LineStyle(
 ) {
     Solid(emptyList()),
     Dashed(listOf(4f, 3f)),
-    Dotted(listOf(1.5f, 3f)),
+
+    /** Whole-dp dots: 1.5 dp dots blurred unevenly at 1x. */
+    Dotted(listOf(1f, 2f)),
 
     /** Long dashes: heavy enough to read as an alarm outline, but still different from [Solid] without colour. */
     LongDash(listOf(10f, 3f)),
