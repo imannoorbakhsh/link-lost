@@ -78,7 +78,7 @@ class ConsoleMappingTest {
             snapshot: ConsoleSnapshot = s,
         ) = positionReason(view, snapshot)
         val onRoute = d.copy(mode = Epistemic.Verified(DroneMode.Route, at), nextWaypoint = Epistemic.Verified(1, at))
-        assertEquals("Kestrel · WP 2/${d.route.size}", reason(onRoute))
+        assertEquals("Kestrel · waypoint 2/${d.route.size}", reason(onRoute))
         assertEquals("Kestrel · Holding", reason(d.copy(mode = Epistemic.Verified(DroneMode.Hold, at))))
         assertEquals("Kestrel · last report may be old", reason(d.copy(position = Epistemic.Stale(Vec2.ZERO, at))))
         assertEquals("Kestrel · no GNSS", reason(d.copy(position = estimated, gnssFix = noFix)))

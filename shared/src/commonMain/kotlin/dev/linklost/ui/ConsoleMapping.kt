@@ -67,7 +67,7 @@ val DroneView.reachable: Boolean get() = link.uplinkUp
 
 // ---------- one drone ----------
 
-/** Why the drone's position is trusted or not, in a few words: "Kestrel · WP 3/7", "Kestrel · no link, GNSS jammed". */
+/** Why the drone's position is trusted or not, in a few words: "Kestrel · waypoint 3/7", "Kestrel · no link, GNSS jammed". */
 fun positionReason(
     d: DroneView,
     s: ConsoleSnapshot,
@@ -77,7 +77,7 @@ fun positionReason(
             EpistemicKind.Verified -> {
                 val mode = d.mode.bestValue
                 val next = d.nextWaypoint.bestValue
-                if (mode == DroneMode.Route && next != null) "WP ${next + 1}/${d.route.size}" else mode?.label ?: "reporting"
+                if (mode == DroneMode.Route && next != null) "waypoint ${next + 1}/${d.route.size}" else mode?.label ?: "reporting"
             }
             EpistemicKind.Stale -> "last report may be old"
             EpistemicKind.Extrapolated ->
