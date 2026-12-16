@@ -95,7 +95,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   Each step replaces one hint line of 70 characters or fewer (a test enforces this). It runs on sim time, so it can't race the sim.
 - First visit: a non-modal banner under the top bar names the thing ("A simulated drone console") and offers one primary action
   ("Run 50-second scenario") plus "Explore on my own". A UI test checks that both are on the first frame, with no ticks and no input.
-- Skip clears every chaos effect. Restart (or "Run again") starts the timeline over with a reset. After dismissal, "Run scenario" stays in the top bar.
+- Skip clears every chaos effect. Restart (or "Run again") starts the timeline over with a reset. After dismissal, "Run guided scenario" is in the Chaos drawer.
 
 ### Pre-push check (2026-12-10)
 
@@ -109,7 +109,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 - One card per **shared cause**. All drones share one link, so drones whose last packet arrived on the same tick lost the same link.
   The card key is that tick (`link-<lastRx>`); a later outage gets a new card.
-- Choices: *All: Return home* / *All: Hold position* / *Dismiss*, plus one row per drone (Return home, Hold position, Resume route).
+- Choices: *All: Return home* / *All: Hold position* / *Dismiss*, plus one row per drone (Return home, Hold). Resume route is only in the command dock.
   A per-drone action issues that command and removes only that drone. The card is rebuilt with the new count and title, and a single remaining
   drone gets the plain single-drone actions. The card closes when no drones are left.
 - Commands still go through the normal lifecycle: while the link is down they queue and expire after 20 s.
