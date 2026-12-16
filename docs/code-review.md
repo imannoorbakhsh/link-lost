@@ -41,3 +41,10 @@ gesture code that captured stale values. All serious items are fixed; the medium
 
 After the fixes: `ktlintCheck designRules :core:jvmTest :designsystem:jvmTest :shared:jvmTest :desktopApp:assemble` passed,
 with 52 core, 7 design-system and 54 console tests. Two attempts stalled on the known Windows file-call issue and the third passed.
+
+## Since this review
+
+This file is a snapshot from 2026-12-10. Three rows have changed since. Pointer-level map tests now exist (`MapPointerTest`: tap to select,
+tap to add, drag to move, Delete, sideways scroll), which closes the test gap in #4 and the first part of #11; the browser and Android
+parts of #11 are still open. The link card id in #13 is now `link-<since>-<cause>`. The legality table grew to 36 pairs when `Cancelled`
+was added.
