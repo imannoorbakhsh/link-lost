@@ -123,7 +123,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - Verified on a Pixel Tablet AVD (API 37.1, 2560×1600 @ 320 dpi = 1280 dp wide, so the wide layout), headless, with WHPX acceleration.
   Launch, the guided scenario by tap, scrolling, and a per-drone action on the grouped card (Kestrel → Holding) all worked, with no crash entries.
   Screens are in `docs/android/`.
-- CI has an `android-build` job. It has **not** run on GitHub yet.
+- CI has an `android-build` job. It runs on GitHub and passes, like the other jobs.
 
 ### Mission planning
 
