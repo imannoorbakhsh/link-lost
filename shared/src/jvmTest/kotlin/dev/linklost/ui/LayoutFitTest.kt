@@ -3,6 +3,7 @@ package dev.linklost.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -158,7 +159,7 @@ class LayoutFitTest {
             val map = bounds("mission-map")
             val left = bounds("left-panel")
             val side = bounds("side-panel")
-            val area = { r: androidx.compose.ui.geometry.Rect -> r.width * r.height }
+            val area = { r: Rect -> r.width * r.height }
             assertTrue(area(map) > area(left) && area(map) > area(side), "map $map, left $left, side $side")
         }
 }

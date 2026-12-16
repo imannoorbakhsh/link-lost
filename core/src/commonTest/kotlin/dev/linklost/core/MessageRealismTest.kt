@@ -16,6 +16,7 @@ import dev.linklost.core.sim.CommandUplink
 import dev.linklost.core.sim.FaultInjector
 import dev.linklost.core.sim.Scenario
 import dev.linklost.core.sim.SimEngine
+import dev.linklost.core.sim.TelemetryPacket
 import dev.linklost.core.sim.World
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,7 +95,7 @@ class MessageRealismTest {
             lastSeq = seq
         }
         assertEquals(0, regressions, "the kept report only ever moves forward")
-        val arrivals = w.inFlight.filter { it is dev.linklost.core.sim.TelemetryPacket && it.droneId == kestrel }.map { it.deliverAtMs }
+        val arrivals = w.inFlight.filter { it is TelemetryPacket && it.droneId == kestrel }.map { it.deliverAtMs }
         assertTrue(arrivals.zipWithNext().any { (a, b) -> b < a }, "in-flight packets really are out of order")
     }
 
