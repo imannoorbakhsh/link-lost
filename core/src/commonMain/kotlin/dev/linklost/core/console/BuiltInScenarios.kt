@@ -14,10 +14,10 @@ object BuiltInScenarios {
           "events": [
             { "atMs": 0, "target": "all", "fault": "reset", "hint": "The link drops in 3 seconds. Watch the drone badges." },
             { "atMs": 3000, "target": "all", "fault": "linkDown", "durationMs": 30000,
-              "hint": "Link lost. Pick a drone and press Hold position: it will queue." },
-            { "atMs": 10000, "target": "area", "fault": "gnssJam", "hint": "GNSS jammed too. Blue rings show where each drone could be." },
+              "hint": "Link lost. Pick a drone and press Hold: the command will queue." },
+            { "atMs": 10000, "target": "area", "fault": "gnssJam", "hint": "GNSS jammed too. Dotted rings show where each drone could be." },
             { "atMs": 23000, "target": "all", "fault": "note", "hint": "A command queued for 20 s times out instead of firing late." },
-            { "atMs": 34000, "target": "all", "fault": "note", "hint": "Link is back. Retry anything that timed out from Decisions." },
+            { "atMs": 34000, "target": "all", "fault": "note", "hint": "Link is back. Press Retry on any command that timed out." },
             { "atMs": 50000, "target": "area", "fault": "gnssJamClear", "hint": "Scenario done. Run it again, or open Chaos to try your own." }
           ]
         }

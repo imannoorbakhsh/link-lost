@@ -1,7 +1,10 @@
 package dev.linklost.ui
 
+import dev.linklost.core.command.CommandKind
+import dev.linklost.core.console.BuiltInScenarios
 import dev.linklost.core.console.ConsoleAction
 import dev.linklost.core.console.ConsoleSimulation
+import dev.linklost.core.console.DecisionChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,6 +26,26 @@ class GuidedScenarioTest {
         for (s in steps) {
             assertTrue(s.hint.length <= 70, "hint too long (${s.hint.length}): ${s.hint}")
             assertFalse(s.hint.contains('\n'))
+        }
+    }
+
+    @Test
+    fun hintsNameRealButtonsAndNeverOnlyAColour() {
+        val buttons =
+            CommandKind.operatorActions.map { it.shortLabel } +
+                listOf(DecisionChoice.Dismiss.label, DecisionChoice.Retry("").label, "Restart", "Skip", "Run again")
+        val colours = Regex("""\b(blue|teal|cyan|green|red|amber|yellow|orange)\b""", RegexOption.IGNORE_CASE)
+        val hints =
+            BuiltInScenarios.all
+                .flatMap { ScenarioSteps(it).steps }
+                .map { it.hint }
+                .filter { it.isNotEmpty() }
+        for (hint in hints) {
+            for (named in Regex("""\bpress ([A-Z][\w ]*?)(?=[:,.]|$| on | to )""").findAll(hint)) {
+                val label = named.groupValues[1]
+                assertTrue(label in buttons, "'$hint' names a button '$label'; the buttons are $buttons")
+            }
+            assertFalse(colours.containsMatchIn(hint), "'$hint' points at something by colour alone")
         }
     }
 
