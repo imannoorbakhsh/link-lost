@@ -12,8 +12,8 @@ core  (pure Kotlin, no UI)
  ├─ sim/         World, SimEngine.step (internal) ← pure 10 Hz step: (world, actions) -> world
  └─ console/     ConsoleSimulation, ConsoleController, ConsoleSnapshot, ConsoleAction
                  ↑ the only public door into the sim
-designsystem  tokens.json -> generated theme; glyphs; components (badge, telemetry value, drone row,
-              command button, slide-to-commit, decision card). Depends on core types only.
+designsystem  tokens.json -> generated theme; glyphs; components (StateChip, TelemetryValue, RosterRow, DecisionRow,
+              FocalHeader, ReviewPanel, ReconnectPanel, LlButton, slide-to-commit); Canvas symbols. Depends on core types only.
 shared        ConsoleScreen (stateless) + LinkLostConsole (stateful host), map, video panel,
               guided scenario, route planning. UI state = ConsoleUiState + pure reduce().
               MotionTracker: velocity from successive reported positions (pure, tested).
@@ -29,7 +29,10 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 5. Compose collects the `StateFlow`. Operator input becomes `UiIntent → reduce() → (new UI state, [ConsoleAction])`, and the actions are queued for the next tick.
 
 **Rules the build enforces:**
-- `designRules` fails on raw colours or dp/sp in UI code, and on any `core.sim` import outside `core`.
+- `designRules` fails on raw colours, dp, sp or density-scaled pixels in UI code, on own text styles, on clickables that skip
+  `Modifier.interactive` (56 dp in glove mode), on modal dialogs, on "success" wording, and on any `core.sim` import outside `core`.
+  It also checks the token floors: text at least 12, glove targets at least 56.
+- `FigmaParityTest` compares colours (both modes), sizes, text styles and components with `design-tokens/figma-export.json`.
 - Sim types are `internal`, so the compiler rejects imports even without that check.
 - Contrast is tested for every colour pair in use.
 
@@ -39,17 +42,17 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 | --- | --- | --- |
 | **Trust is part of the data type** (`Epistemic<T>`: Verified < 2 s, Stale, Extrapolated, Lost ≥ 60 s). Each state gets colour + line style + icon + words. | The UI cannot show a value without its trust level. That removes the main failure: acting on old data that looks live. | More verbose UI code, and every component needs four states. The thresholds are guesses (see the open questions in `design.md`). |
 | **Commands never claim success early**: Queued → Sent → Acknowledged/Failed/TimedOut; queued expires at 20 s; the drone also refuses expired commands; a retry is a new command. | No silent "it worked". An old command can't fire minutes later after the link returns. | A late acknowledgement after a timeout is ignored, so the operator must check the drone's mode. More states to explain. |
-| **Pure, deterministic sim** behind a facade: `step(world, actions)`, seeded hash noise, actions applied on the next tick. | Every rule is unit-testable with exact boundaries (the 30 s card, 20 s expiry, 60 s Lost). Runs replay identically. | The sim is simple: one shared link, synthetic terrain, no wind or comms physics. The UI is honest about a toy world. |
-| **Decisions, not alerts**: one docked queue, decisions first in the right rail; link loss grouped into **one card per cause** with group and per-drone actions. | What to do next is the first thing on screen; no modal interrupts. | Grouping by "same last-received tick" works because all drones share one link; per-drone radios would need a different cause key. |
+| **Pure, deterministic sim** behind a facade: `step(world, actions)`, seeded hash noise, actions applied on the next tick. | Every rule is unit-testable with exact boundaries (the 30 s card, 20 s expiry, 60 s Lost). Runs replay identically. | The sim is simple: per-drone links with loss, delay and jitter but no propagation, synthetic terrain, no wind. The UI is honest about a toy world. |
+| **Decisions, not alerts**: one docked queue, decisions first in the right rail; link loss grouped into **one card per cause** with group and per-drone actions. | What to do next is the first thing on screen; no modal interrupts. | The cause is the recorded outage (a relay, a link drop); a drone that went silent without one falls back to grouping by the tick it went silent. |
 | **Canvas map and tokens, no SDKs**: everything drawn on Compose Canvas; theme generated from `tokens.json`. | No API keys, works on desktop, web (Wasm) and Android from one codebase; the design system is enforced, not suggested. | No real geography; map rendering and hit-testing are ours to maintain. |
 
 ## 3. Known weaknesses (honest list)
 
 - **Testing reach:**
-  - 142 JVM tests, a scripted browser smoke test, and pointer tests on the map.
+  - 237 JVM tests (core 98, designsystem 31, shared 108), a scripted browser smoke test, and pointer tests on the map.
   - **No** wasm unit tests in a browser, and **no** Android instrumented tests.
   - The Android build was checked by a manual emulator walk; the desktop app was never clicked through by hand.
-  - **CI has not run on GitHub yet**, including the Android job.
+  - The latest commits are not pushed, so CI has not run on them. The Android CI job has never run on GitHub; the Android build was run locally once.
 - **Performance** was measured only offscreen on one desktop: 11.2 ms average and 14.4 ms p95 per 10 Hz tick for the whole console. It has not been measured on a real tablet or in the browser.
 - **UX claims are desk assumptions** (`design.md`); there are no field tests yet (`field-test-notes.md` is an empty form).
 - **Domain shortcuts:**
@@ -88,7 +91,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
    - Run CI for real and add browser and Android tests.
    - Move user-facing wording out of the domain.
    - Waypoint insert and undo.
-   - A per-drone link model so link-loss cards group by real cause.
+   - Calibrated link and error models, so the thresholds come from data instead of reasoned defaults.
 10. **"Where do the colours come from?"**
     The surface layers and the trust-state hues are adapted from Astro UXDS's published tokens, used under its license and credited in
     `docs/credits.md`. I kept the hues and moved only lightness until every text pair passes 4.5:1 on every layer, which the build tests.

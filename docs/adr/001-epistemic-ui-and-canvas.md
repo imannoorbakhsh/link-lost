@@ -16,10 +16,10 @@ The demo also has to run on desktop and in the browser (Kotlin/Wasm) with no API
    under 2 s is Verified, then Stale, and Lost from 60 s. Position is Extrapolated whenever GNSS is
    jammed or the report is stale, and its uncertainty radius grows with time since the last good fix.
 2. **Each state has four redundant cues**, defined once in the design system (`EpistemicKind.style()`):
-   colour (ok / warn / accent / danger), line style (solid / dashed / dotted / sparse), an icon,
-   and words including "Last seen mm:ss ago". Colour is never the only cue (WCAG 1.4.1).
+   colour (verified / stale / estimated / lost), line style (solid / dashed / dotted / long-dash), an icon,
+   and words including "Last seen mm:ss". Colour is never the only cue (WCAG 1.4.1).
 3. **The map is drawn on Compose `Canvas`**: grid, procedural terrain contours (marching squares in
-   `:core`), geofence, routes, heading cones and uncertainty rings. Markers and rings use the same line
+   `:core`), geofence, routes, APP-6 style drone symbols with a line ahead, last-fix outlines, range rings and uncertainty rings. Markers and rings use the same line
    style as their trust state, so the map and the panels read the same way.
 
 ## Consequences

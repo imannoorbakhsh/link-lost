@@ -11,7 +11,8 @@ being delivered and executed long after the operator's intent changed.
 
 ## Decision
 
-- A command moves through `Queued → Sent → Acknowledged | Failed | TimedOut`, or `Queued → TimedOut`.
+- A command moves through `Queued → Sent → Acknowledged | Failed | TimedOut`, or `Queued → TimedOut`, or `Queued → Cancelled`
+  (the operator withdrew it before it was sent; added later, see ADR 003).
   `CommandLifecycle` is the only code that changes status and it rejects any other transition.
   Terminal states are final.
 - **Success is shown only on `Acknowledged`**, i.e. after the drone's reply arrives.

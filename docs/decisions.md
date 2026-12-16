@@ -186,8 +186,9 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Telemetry formatting and reconnect badges
 
-- Selected-drone telemetry is one aligned table: a fixed label column (`layout.labelColumn`), the trust icon, a right-aligned
-  tabular value (bundled IBM Plex Mono) in a minimum-width column (`layout.valueColumn`), and a muted unit. Position is split into
+- Selected-drone telemetry is one aligned table: a muted label on the left, then the trust icon, a right-aligned
+  tabular value (bundled IBM Plex Mono) and a muted unit (`FactRow`; the label and value column tokens of this first version were
+  replaced by flexible rows and `layout.valueSlot` in the reskin). Position is split into
   East / North rows so the digits line up.
 - The reconnect card shows per-drone badges: drift ("120 m NE of estimate", or "As estimated") and battery change ("−1 %").
   **Trade-off:** `DecisionCard` only carries text, and `core` was out of bounds, so `ReconnectSummary` parses the text strictly and

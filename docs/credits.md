@@ -74,7 +74,7 @@ no Blueprint file is in the repo.
 | `stroke.hairline` 1 dp for component borders | `surface.border-width` 1 px | No |
 | `radius.md` 4 dp, `radius.sm` 2 dp | `surface.border-radius` 4 px | `sm` (2) is ours, for chips |
 | `density.desktop.minTarget` 32 dp control height | button height = spacing × 7.5 = 30 px | 32 (spacing × 8) to stay on the 4 dp grid |
-| `type.label` 12 sp, `type.value` 14 sp | `typography.size.body-small` 12 px, `body-medium` 14 px | Uppercase muted labels and semi-bold tabular values are ours |
+| `type.label` 12 sp, `type.value` 14 sp | `typography.size.body-small` 12 px, `body-medium` 14 px | Uppercase muted labels and monospaced (IBM Plex Mono) values are ours |
 
 Not taken: Blueprint's colours (ours stay Astro-based), its shadows (we use luminance steps instead), its fonts and icons.
 

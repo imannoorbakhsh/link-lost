@@ -7,6 +7,9 @@
 **What it is:** an operator console where one person supervises four recon/relay drones while GNSS is jammed and the
 command link drops. The design question: *how do you show an operator what they actually know, when the data stops arriving?*
 
+**Live demo:** <https://imannoorbakhsh.github.io/link-lost/> (GitHub Pages, built from the `main` branch by CI).
+**Figma file:** <https://www.figma.com/design/zazrk0cV2PtvjqLp0hNsoL> (variables, text styles and components; `FigmaParityTest` checks the code against an export of it).
+
 Informed by Astro UXDS, NATO APP-6 symbols, QGroundControl and ATAK conventions. Not affiliated with, endorsed by or compliant with any of them; see [docs/credits.md](docs/credits.md).
 
 ![Three of four drones have been silent for 38 seconds: the fleet with its trust states on the left, estimated positions with error rings on the map, one decision per aircraft on the right](docs/screenshots/design-2-link-lost.png)
@@ -58,8 +61,11 @@ Requires JDK 21 (JetBrains Runtime 21 recommended). On Windows use `gradlew.bat`
   colour at night (ΔE 1.8). So each state also has its own icon, border pattern and word, and a test fails if two states share one.
 - **Decisions, not alerts.** Problems become cards in a docked queue, with no modal dialogs. The right rail's order is what's going on, then what needs a
   decision, then details, with the commands always docked at the bottom. See the [design review](docs/design-review/README.md) for why.
-- **Design tokens are the source of truth.** `design-tokens/tokens.json` generates the Kotlin theme at build time, and a build check rejects
-  raw colours or sizes outside the design system. Contrast is tested for every colour pair in use.
+- **Design tokens are the source of truth.** `design-tokens/tokens.json` generates the Kotlin theme at build time. `designRules` fails the
+  build on raw colours or sizes outside the design system, own text styles, clickables that skip the 56 dp target, modal dialogs and
+  "success" wording. `FigmaParityTest` fails when a colour, size, line height or component drifts from the Figma export.
+  Contrast is tested for every colour pair in use. The few places where the code differs from Figma on purpose (font weights) are in
+  [`docs/decisions.md`](docs/decisions.md).
 - **Deterministic sim.** A pure 10 Hz step function with a seed; the UI only sees the ground station's beliefs, never ground truth.
 
 More: [`docs/decisions.md`](docs/decisions.md) (running log), [`AGENTS.md`](AGENTS.md) (rules for contributors and coding agents).
@@ -67,7 +73,7 @@ More: [`docs/decisions.md`](docs/decisions.md) (running log), [`AGENTS.md`](AGEN
 ## Built with
 
 Kotlin 2.5 Multiplatform and Compose Multiplatform 1.13 (desktop + Kotlin/Wasm). The map is hand-drawn on Compose Canvas: no map SDK, no API keys.
-227 JVM tests (last run 2026-12-15): domain rules, every command transition, contrast on every surface layer, colour vision, that every
+237 JVM tests (core 98, designsystem 31, shared 108; last run 2026-12-16): domain rules, every command transition, contrast on every surface layer, colour vision, parity with the Figma export, that every
 figure on screen follows the snapshot, the map's visual hierarchy, components, keyboard flow, glove target sizes, map pointer input, label placement, velocity from reports,
 the guided scenario and the reconnect card.
 
