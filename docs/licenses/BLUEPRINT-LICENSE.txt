@@ -1,6 +1,6 @@
 Palantir Blueprint license, copied verbatim from @blueprintjs/core 6.24.0 (npm package, LICENSE file), 2026-12-12.
 Applies to the structural design-token values adapted in design-tokens/tokens.json (see $densitySource there and docs/credits.md).
-Changes made: values re-expressed in dp and adjusted to a 4 dp grid (28 dp controls instead of 30 px); no Blueprint code or files are included.
+Changes made: values re-expressed in dp and adjusted to a 4 dp grid (32 dp controls instead of 30 px); no Blueprint code or files are included.
 
                                  Apache License
                            Version 2.0, January 2004
