@@ -34,6 +34,11 @@ import kotlin.math.sin
 internal object SimEngine {
     private const val DT_S = World.TICK_MS / 1_000.0
 
+    // The limits as the operator reads them; text quotes these, never a typed number.
+    private val EXPIRY = "${CommandLifecycle.QUEUE_EXPIRY_MS / 1_000} s"
+    private val ACK_TIMEOUT = "${CommandLifecycle.ACK_TIMEOUT_MS / 1_000} s"
+    private val RESERVE = "${Scenario.LOW_BATTERY_PCT.roundToInt()} %"
+
     fun step(
         world: World,
         actions: List<ConsoleAction>,
@@ -226,7 +231,7 @@ internal object SimEngine {
                 when {
                     // Expiry is checked before sending: at exactly 20 s a queued command times out.
                     CommandLifecycle.isExpired(c, w.nowMs) ->
-                        CommandLifecycle.markTimedOut(c, w.nowMs, "No link for 20 s. Dropped so it cannot run late.")
+                        CommandLifecycle.markTimedOut(c, w.nowMs, "No link for $EXPIRY. Dropped so it cannot run late.")
                     c.status == CommandStatus.Queued && w.uplinkUp(c.droneId) -> {
                         val sent = CommandLifecycle.markSent(c, w.nowMs)
                         // A lost uplink still leaves the command Sent: it is retransmitted, and times out after 8 s.
@@ -242,7 +247,11 @@ internal object SimEngine {
                         c
                     }
                     CommandLifecycle.isAckOverdue(c, w.nowMs) ->
-                        CommandLifecycle.markTimedOut(c, w.nowMs, "No acknowledgement within 8 s. Outcome unknown: check the drone's mode.")
+                        CommandLifecycle.markTimedOut(
+                            c,
+                            w.nowMs,
+                            "No acknowledgement within $ACK_TIMEOUT. Outcome unknown: check the drone's mode.",
+                        )
                     else -> c
                 }
             }
@@ -441,10 +450,10 @@ internal object SimEngine {
             when {
                 command.status == CommandStatus.Cancelled || command.id in drone.cancelled ->
                     "Cancelled by the operator; the drone refused it."
-                w.nowMs >= command.expiresAtMs -> "Arrived after its 20 s expiry; the drone refused it."
+                w.nowMs >= command.expiresAtMs -> "Arrived after its $EXPIRY expiry; the drone refused it."
                 (command.kind == CommandKind.ResumeRoute || command.kind == CommandKind.UploadRoute) &&
                     drone.batteryPct < Scenario.LOW_BATTERY_PCT ->
-                    "Refused by the drone: battery is below the 25 % reserve."
+                    "Refused by the drone: battery is below the $RESERVE reserve."
                 command.kind == CommandKind.UploadRoute -> routeRefusal(command.route.orEmpty(), w.map.geofence)
                 else -> null
             }
@@ -657,7 +666,7 @@ internal object SimEngine {
             detail =
                 (if (single) "Last telemetry at $since. " else "${names.joinToString()}: last telemetry at $since. ") +
                     (if (relay != null) "${(names - relay).joinToString()} route through $relay. " else "") +
-                    "Each drone keeps its last mode until the link returns. Commands queue now and expire after 20 s.",
+                    "Each drone keeps its last mode until the link returns. Commands queue now and expire after $EXPIRY.",
             createdAtMs = createdAtMs,
             choices = choices,
         )
@@ -752,7 +761,7 @@ internal object SimEngine {
                     id = "battery-${p.droneId.number}",
                     droneId = p.droneId,
                     severity = Severity.Warning,
-                    title = "${w.drone(p.droneId).callsign}: battery below 25 % reserve",
+                    title = "${w.drone(p.droneId).callsign}: battery below $RESERVE reserve",
                     detail = "Resume route will be refused below the reserve. Returning home keeps a safe margin.",
                     createdAtMs = w.nowMs,
                     choices = listOf(DecisionChoice.Issue(CommandKind.ReturnHome), DecisionChoice.Dismiss),
