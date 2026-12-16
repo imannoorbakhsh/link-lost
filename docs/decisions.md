@@ -348,3 +348,10 @@ stroke, rail widths, density (control height, gap, body text) and every text sty
 Font weights match too (Plex Sans Regular and SemiBold, Plex Mono Medium): the test fails on any difference in family, size, line height or weight.
 
 **In code, not in Figma:** the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, and `stroke/regular`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
+
+### Pixel-sharp lines (visual check at 1x and 2x)
+
+`:desktopApp:screenshots` also renders the four design states in Night, Day and Glove at 1x and 2x into `desktopApp/build/visual-check`.
+At 1x three things blurred. Map labels and waypoint squares landed between pixels, so their outlines drew as two grey pixels; they are
+now snapped to whole pixels. The dotted style used 1.5 dp dots, which split unevenly across pixels; it is now 1 dp dots with 2 dp gaps
+(`LineStyle.Dotted`, was 1.5 and 3). Figma's dotted borders and the error ring should use the same 1 and 2.
