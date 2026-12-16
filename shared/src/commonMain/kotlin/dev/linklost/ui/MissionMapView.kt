@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -515,15 +516,26 @@ private class MapDrawContext(
         }
         d.route.forEachIndexed { i, w ->
             val isNext = selected && i == next && d.position.kind != EpistemicKind.Lost
-            val corner = screen(w) - Offset(half, half)
-            drawRect(palette.map, corner, Size(half * 2, half * 2))
-            drawRect(
-                if (isNext) palette.accent else ink,
-                corner,
-                Size(half * 2, half * 2),
-                style = Stroke(if (isNext) regular else hairline),
-            )
+            drawSquare(screen(w), half, palette.map, if (isNext) palette.accent else ink, if (isNext) regular else hairline)
         }
+    }
+
+    /**
+     * A filled, outlined square around [center], [half] to the middle of the outline. Snapped to whole pixels so the
+     * outline stays sharp. Returns the snapped centre.
+     */
+    private fun DrawScope.drawSquare(
+        center: Offset,
+        half: Float,
+        fill: Color,
+        ink: Color,
+        stroke: Float,
+    ): Offset {
+        val outer = half * 2 + stroke
+        val corner = Offset((center.x - outer / 2).roundToInt().toFloat(), (center.y - outer / 2).roundToInt().toFloat())
+        drawRect(fill, corner, Size(outer, outer))
+        drawRect(ink, corner + Offset(stroke / 2, stroke / 2), Size(outer - stroke, outer - stroke), style = Stroke(stroke))
+        return corner + Offset(outer / 2, outer / 2)
     }
 
     /** Three labelled distance rings around the selected drone, sized to the mission area (not the window). */
@@ -703,10 +715,21 @@ private class MapDrawContext(
         if (!l.centered && distance > l.gap * 1.5f) {
             drawLine(palette.muted, l.anchor + (near - l.anchor) * (l.gap / distance), near, hairline)
         }
+        // Whole pixels: text and the outline blur when a label lands between them.
+        val left = b.left.roundToInt().toFloat()
+        val top = b.top.roundToInt().toFloat()
         // The map colour behind the text, so a fence or ring line never runs through it.
         val fill = if (l.selected) palette.selected else palette.map
-        drawRect(fill, Offset(b.left, b.top), t.size)
-        if (l.selected) drawRect(palette.accent, Offset(b.left, b.top), t.size, style = Stroke(hairline))
+        drawRect(fill, Offset(left, top), t.size)
+        if (l.selected) {
+            val inset = Offset(hairline / 2, hairline / 2)
+            drawRect(
+                palette.accent,
+                Offset(left, top) + inset,
+                Size(t.size.width - hairline, t.size.height - hairline),
+                style = Stroke(hairline),
+            )
+        }
         val chipSize = t.chip?.let { chipSize(it) } ?: Size.Zero
         val firstHeight =
             maxOf(
@@ -714,8 +737,8 @@ private class MapDrawContext(
                     .toFloat(),
                 chipSize.height,
             )
-        val x = b.left + pad
-        val y = b.top + pad
+        val x = left + pad
+        val y = top + pad
         drawText(t.title, topLeft = Offset(x, y + (firstHeight - t.title.size.height) / 2))
         if (l.chip != null && t.chip != null) {
             drawChip(l.chip, t.chip, Offset(x + t.title.size.width + pad * 2, y), palette, fill)
@@ -740,11 +763,17 @@ private class MapDrawContext(
         pts.forEachIndexed { i, p ->
             val tone = if (i in outside) Tone.Danger else Tone.Accent
             val isSelected = i == draft.selected
-            val corner = p - Offset(half, half)
-            drawRect(if (isSelected) palette.selected else palette.map, corner, Size(half * 2, half * 2))
-            drawRect(palette.color(tone), corner, Size(half * 2, half * 2), style = Stroke(if (isSelected) regular * 2 else regular))
+            val fill = if (isSelected) palette.selected else palette.map
+            val c = drawSquare(p, half, fill, palette.color(tone), if (isSelected) regular * 2 else regular)
             val number = measure(Run("${i + 1}", text.valueSmall, if (isSelected) Tone.Text else tone))
-            drawText(number, topLeft = p - Offset(number.size.width / 2f, number.size.height / 2f))
+            drawText(
+                number,
+                topLeft =
+                    Offset(
+                        (c.x - number.size.width / 2f).roundToInt().toFloat(),
+                        (c.y - number.size.height / 2f).roundToInt().toFloat(),
+                    ),
+            )
         }
     }
 }
