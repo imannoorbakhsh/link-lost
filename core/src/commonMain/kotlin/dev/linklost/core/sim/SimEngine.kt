@@ -39,6 +39,23 @@ internal object SimEngine {
     private val ACK_TIMEOUT = "${CommandLifecycle.ACK_TIMEOUT_MS / 1_000} s"
     private val RESERVE = "${Scenario.LOW_BATTERY_PCT.roundToInt()} %"
 
+    /** Ground retransmits an unacknowledged command this often, until the 8 s acknowledgement timeout. */
+    const val RETRANSMIT_MS = 2_000L
+
+    private const val CHANNEL_TELEMETRY = 1L
+    private const val CHANNEL_UPLINK = 2L
+    private const val CHANNEL_REPLY = 3L
+    private const val LOSS_SALT = 0x10557L
+    private const val CHANNEL_SALT = 0x0D0BL
+
+    private const val LINK_CARD_PREFIX = "link-"
+    private val linkLossKinds = listOf(CommandKind.ReturnHome, CommandKind.HoldPosition, CommandKind.ResumeRoute)
+
+    private val SENSOR_PREFIXES = listOf("gnss-", "sensor-battery-", "camera-")
+
+    /** How long a sensor fault must last, with the link fine, before it becomes a card. */
+    private const val SENSOR_CARD_AFTER_MS = 5_000L
+
     fun step(
         world: World,
         actions: List<ConsoleAction>,
@@ -260,10 +277,6 @@ internal object SimEngine {
 
     // ---- radio ----
 
-    private const val CHANNEL_TELEMETRY = 1L
-    private const val CHANNEL_UPLINK = 2L
-    private const val CHANNEL_REPLY = 3L
-
     /** No GNSS fix: area jamming, or this drone's own receiver has failed. */
     private fun noFix(
         w: World,
@@ -286,12 +299,6 @@ internal object SimEngine {
         val u = (Noise.signed(w.seed xor LOSS_SALT, w.tick * 4 + channel, id.number.toLong()) + 1.0) / 2.0
         return u < rate
     }
-
-    private const val LOSS_SALT = 0x10557L
-    private const val CHANNEL_SALT = 0x0D0BL
-
-    /** Ground retransmits an unacknowledged command this often, until the 8 s acknowledgement timeout. */
-    const val RETRANSMIT_MS = 2_000L
 
     /**
      * One packet on [id]'s link: lost by the loss rate, otherwise delivered after the link latency plus up to the link's
@@ -610,10 +617,6 @@ internal object SimEngine {
             .groupBy { it.third }
             .map { (cause, members) -> linkCard(w, members.minOf { it.second }, cause, members.map { it.first }, createdAtMs = w.nowMs) }
 
-    private val linkLossKinds = listOf(CommandKind.ReturnHome, CommandKind.HoldPosition, CommandKind.ResumeRoute)
-
-    private const val LINK_CARD_PREFIX = "link-"
-
     /** "link-<since>-<cause>": the cause keeps two simultaneous outages apart; the time rebuilds the text when a drone leaves. */
     private fun linkCardKey(
         sinceMs: Long,
@@ -671,11 +674,6 @@ internal object SimEngine {
             choices = choices,
         )
     }
-
-    private val SENSOR_PREFIXES = listOf("gnss-", "sensor-battery-", "camera-")
-
-    /** How long a sensor fault must last, with the link fine, before it becomes a card. */
-    private const val SENSOR_CARD_AFTER_MS = 5_000L
 
     /**
      * Faults inside one drone while its link works: what the ground can see in fresh telemetry. One card per drone and

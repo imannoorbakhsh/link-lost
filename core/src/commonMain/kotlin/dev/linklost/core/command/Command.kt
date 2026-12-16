@@ -67,6 +67,8 @@ object CommandLifecycle {
     /** A sent command with no acknowledgement after this long is TimedOut (outcome unknown). */
     const val ACK_TIMEOUT_MS = 8_000L
 
+    const val CANCELLED_REASON = "Cancelled by the operator before it was sent."
+
     private val legal: Map<CommandStatus, Set<CommandStatus>> =
         mapOf(
             // Cancel is only possible before sending: once Sent, the drone may already be executing it.
@@ -127,8 +129,6 @@ object CommandLifecycle {
 
     /** Only a queued command can be cancelled: it has not left the ground station yet. */
     fun canCancel(command: Command): Boolean = command.status == CommandStatus.Queued
-
-    const val CANCELLED_REASON = "Cancelled by the operator before it was sent."
 
     /** Queued and past its expiry: it must time out instead of being sent. Boundary is inclusive. */
     fun isExpired(
