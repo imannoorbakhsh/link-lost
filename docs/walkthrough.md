@@ -52,7 +52,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
   - 244 JVM tests (core 101, designsystem 31, shared 112), a scripted browser smoke test, and pointer tests on the map.
   - No wasm unit tests in a browser, and no Android instrumented tests.
   - The Android build was checked by a manual emulator walk; the desktop app was never clicked through by hand.
-  - The latest commits are not pushed, so CI has not run on them. The Android CI job has never run on GitHub; the Android build was run locally once.
+  - CI runs on GitHub (lint, desktop tests, web build, Android build, Pages deploy) and is green.
 - Performance was measured only offscreen on one desktop: 11.2 ms average and 14.4 ms p95 per 10 Hz tick for the whole console. It has not been measured on a real tablet or in the browser.
 - UX claims are desk assumptions (`design.md`); there are no field tests yet (`field-test-notes.md` is an empty form).
 - Domain shortcuts:
