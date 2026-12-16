@@ -65,8 +65,7 @@ jobs:
         with:
           path: webApp/build/dist/wasmJs/productionExecutable
 
-  # Not yet run on GitHub. Relies on the runner's preinstalled Android SDK
-  # to fetch platforms;android-37.1.
+  # Uses the runner's preinstalled Android SDK to fetch platforms;android-37.1.
   android-build:
     runs-on: ubuntu-latest
     steps:
