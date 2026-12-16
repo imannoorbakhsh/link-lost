@@ -32,7 +32,7 @@ in colour, line style, icon and words. Nothing needs action, so the headline rea
 ### B. Link lost
 
 1. The top bar shows *No link mm:ss*, and telemetry turns Stale with *Last seen mm:ss*.
-2. Positions become Extrapolated, with rings that grow over time.
+2. Positions become Estimated (Extrapolated in code, shown as Estimated), with rings that grow over time.
 3. The video panel freezes on the last frame, dimmed and labelled with its age.
 4. At 30 s, one **grouped card** appears: "Link lost · 4 aircraft", with the time since contact.
 5. The operator either acts on all drones (*All: Return home*) or drone by drone. A command given while the link is down **queues**, and if the link
@@ -41,7 +41,7 @@ in colour, line style, icon and words. Nothing needs action, so the headline rea
 
 ### C. GNSS jammed (link up)
 
-Positions become Extrapolated even though data is fresh. The ring shows the error radius ("±140 m"). Video stays live, because the camera
+Positions become Estimated even though data is fresh. The ring shows the error radius ("±140 m"). Video stays live, because the camera
 doesn't depend on GNSS. The operator can keep working but should not trust exact positions.
 
 ### D. Command lifecycle
