@@ -4,12 +4,11 @@ I set the questions and the rules. AI coding agents wrote most of the code insid
 
 ## What I decided
 
-- **The product question:** how do you show an operator what they actually know when the data stops arriving?
-- **The design system:** Figma variables, text styles and components came first. `design-tokens/tokens.json` follows them and
-  generates the Kotlin theme.
-- **The architecture rules:** every telemetry value is an `Epistemic<T>`; commands follow a fixed lifecycle and show success only
-  after the drone acknowledges; the UI never imports the simulator.
-- **The quality gate:** `ktlintCheck`, `designRules`, the JVM tests, and the desktop and web builds.
+The product question: how do you show an operator what they actually know when the data stops arriving? The design system came
+first, as Figma variables, text styles and components; `design-tokens/tokens.json` follows them and generates the Kotlin theme.
+I also set the architecture rules. Every telemetry value is an `Epistemic<T>` (a value that carries how much to trust it),
+commands follow a fixed lifecycle and show success only after the drone acknowledges, and the UI never imports the simulator.
+The quality gate is `ktlintCheck`, `designRules`, the JVM tests, and the desktop and web builds.
 
 ## What the agents did
 
