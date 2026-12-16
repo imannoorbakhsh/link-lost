@@ -27,7 +27,7 @@ Task script, read aloud as written. Do not demonstrate:
 | 4. What happened to the command | | | | |
 | 5. Glove mode | | | | |
 
-- Misread a state (Stale / Extrapolated / Lost)? Which, and what did they think it meant: 
+- Misread a state (Stale / Estimated / Lost)? Which, and what did they think it meant: 
 - Looked for something that wasn't there: 
 - Errors or crashes: 
 - Follow-up actions (issue / change): 
@@ -48,7 +48,7 @@ Task script, read aloud as written. Do not demonstrate:
 | 4. What happened to the command | | | | |
 | 5. Glove mode | | | | |
 
-- Misread a state (Stale / Extrapolated / Lost)? Which, and what did they think it meant: 
+- Misread a state (Stale / Estimated / Lost)? Which, and what did they think it meant: 
 - Looked for something that wasn't there: 
 - Errors or crashes: 
 - Follow-up actions (issue / change): 
@@ -69,7 +69,7 @@ Task script, read aloud as written. Do not demonstrate:
 | 4. What happened to the command | | | | |
 | 5. Glove mode | | | | |
 
-- Misread a state (Stale / Extrapolated / Lost)? Which, and what did they think it meant: 
+- Misread a state (Stale / Estimated / Lost)? Which, and what did they think it meant: 
 - Looked for something that wasn't there: 
 - Errors or crashes: 
 - Follow-up actions (issue / change): 
