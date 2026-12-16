@@ -73,7 +73,6 @@ class ScenarioUiTest {
             runFor(controller, 200)
             assertTrue(controller.state.value.link.up, "skip resets chaos")
             assertFalse(exists("guide-banner"), "banner gone after skip")
-            // After the banner goes, the scenario stays reachable from the Chaos drawer (not the operator top bar).
             onNodeWithTag("toggle-chaos").performClick()
             onNodeWithTag("run-scenario-chaos").assertIsDisplayed()
         }
@@ -93,13 +92,12 @@ class ScenarioUiTest {
         }
 
     @Test
-    fun dismissingTheIntroLeavesTheTopBarEntryPoint() =
+    fun afterDismissingTheIntroTheScenarioIsInTheChaosDrawer() =
         runComposeUiTest {
             start()
             onNodeWithTag("dismiss-intro").performClick()
             waitForIdle()
             assertEquals(false, exists("guide-banner"))
-            // After the banner goes, the scenario stays reachable from the Chaos drawer (not the operator top bar).
             onNodeWithTag("toggle-chaos").performClick()
             onNodeWithTag("run-scenario-chaos").assertIsDisplayed()
         }
