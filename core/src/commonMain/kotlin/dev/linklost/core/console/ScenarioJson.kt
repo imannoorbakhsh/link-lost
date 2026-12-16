@@ -73,9 +73,8 @@ object ScenarioJson {
                 else -> events.items.mapIndexedNotNull { i, e -> event(i + 1, e, fleet, relay, errors) }
             }
         parsed.zipWithNext().forEachIndexed { i, (a, b) ->
-            if (b.atMs <
-                a.atMs
-            ) {
+            val outOfOrder = b.atMs < a.atMs
+            if (outOfOrder) {
                 errors += "event ${i + 2}: atMs ${b.atMs} comes before ${a.atMs} of event ${i + 1}; events must be in time order"
             }
         }
@@ -163,38 +162,23 @@ object ScenarioJson {
         val needsValue = kind in VALUE_KINDS
         if (needsValue && value == null) problems += "'$name' needs a 'value'"
         if (!needsValue && value != null) problems += "'value' is only used by ${VALUE_KINDS.joinToString { it.jsonName }}, not '$name'"
-        if (kind == FaultKind.LossRate &&
-            value != null &&
-            value !in 0.0..1.0
-        ) {
-            problems += "lossRate value must be between 0 and 1, got $value"
-        }
-        if (kind == FaultKind.Latency && value != null && value !in 0.0..MAX_LATENCY_MS) {
+
+        fun outside(range: ClosedFloatingPointRange<Double>) = value != null && value !in range
+        if (kind == FaultKind.LossRate && outside(0.0..1.0)) problems += "lossRate value must be between 0 and 1, got $value"
+        if (kind == FaultKind.Latency && outside(0.0..MAX_LATENCY_MS)) {
             problems += "latency value must be between 0 and ${MAX_LATENCY_MS.toLong()} ms, got $value"
         }
-        if (kind == FaultKind.Jitter &&
-            value != null &&
-            value !in 0.0..MAX_JITTER_MS
-        ) {
+        if (kind == FaultKind.Jitter && outside(0.0..MAX_JITTER_MS)) {
             problems += "jitter value must be between 0 and ${MAX_JITTER_MS.toLong()} ms"
         }
-        if (kind == FaultKind.DuplicateRate &&
-            value != null &&
-            value !in 0.0..1.0
-        ) {
-            problems += "duplicateRate value must be between 0 and 1"
-        }
-        if (kind == FaultKind.ClockOffset && value != null && value !in -MAX_LATENCY_MS..MAX_LATENCY_MS) {
+        if (kind == FaultKind.DuplicateRate && outside(0.0..1.0)) problems += "duplicateRate value must be between 0 and 1"
+        if (kind == FaultKind.ClockOffset && outside(-MAX_LATENCY_MS..MAX_LATENCY_MS)) {
             problems += "clockOffset value must be between -${MAX_LATENCY_MS.toLong()} and ${MAX_LATENCY_MS.toLong()} ms"
         }
         val areaOnly = kind == FaultKind.GnssJam || kind == FaultKind.GnssJamClear
         if (areaOnly && target != FaultTarget.Area) problems += "'$name' affects the whole area: use target 'area'"
-        if (!areaOnly &&
-            target == FaultTarget.Area &&
-            kind != FaultKind.Note
-        ) {
-            problems += "target 'area' is only for gnssJam and gnssJamClear"
-        }
+        val areaMisused = !areaOnly && target == FaultTarget.Area && kind != FaultKind.Note
+        if (areaMisused) problems += "target 'area' is only for gnssJam and gnssJamClear"
         if (kind == FaultKind.Reset && target != FaultTarget.All) problems += "'reset' clears everything: use target 'all'"
         val routing = kind == FaultKind.RouteViaRelay || kind == FaultKind.RouteDirect
         if (routing && (target == FaultTarget.Relay || (target as? FaultTarget.Drone)?.id == relay)) {
