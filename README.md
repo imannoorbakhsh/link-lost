@@ -63,9 +63,8 @@ Requires JDK 21 (JetBrains Runtime 21 recommended). On Windows use `gradlew.bat`
   decision, then details, with the commands always docked at the bottom. See the [design review](docs/design-review/README.md) for why.
 - **Design tokens are the source of truth.** `design-tokens/tokens.json` generates the Kotlin theme at build time. `designRules` fails the
   build on raw colours or sizes outside the design system, own text styles, clickables that skip the 56 dp target, modal dialogs and
-  "success" wording. `FigmaParityTest` fails when a colour, size, line height or component drifts from the Figma export.
-  Contrast is tested for every colour pair in use. The few places where the code differs from Figma on purpose (font weights) are in
-  [`docs/decisions.md`](docs/decisions.md).
+  "success" wording. `FigmaParityTest` fails when a colour, size, line height, font weight or component drifts from the Figma export.
+  Contrast is tested for every colour pair in use.
 - **Deterministic sim.** A pure 10 Hz step function with a seed; the UI only sees the ground station's beliefs, never ground truth.
 
 More: [`docs/decisions.md`](docs/decisions.md) (running log), [`AGENTS.md`](AGENTS.md) (rules for contributors and coding agents).

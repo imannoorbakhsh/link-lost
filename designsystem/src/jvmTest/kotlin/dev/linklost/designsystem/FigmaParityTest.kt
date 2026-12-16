@@ -171,22 +171,10 @@ class FigmaParityTest {
             "LL/Focal value" to Expected({ it.focalValue }, true),
         )
 
-    /**
-     * Weights that differ from Figma on purpose, see docs/decisions.md "Type weights". Only Plex Sans 400 and 600 and
-     * Plex Mono 500 are bundled. The test pins both sides: if either moves, or the font is added, this fails.
-     */
-    private val weightDeviations =
-        mapOf(
-            "LL/Title" to FontWeight.SemiBold,
-            "LL/Value" to FontWeight.Medium,
-            "LL/Value small" to FontWeight.Medium,
-            "LL/Focal" to FontWeight.SemiBold,
-            "LL/Focal value" to FontWeight.Medium,
-        )
-
     private fun figmaWeight(font: String): FontWeight =
         when {
             font.endsWith("SemiBold") -> FontWeight.SemiBold
+            font.endsWith("Medium") -> FontWeight.Medium
             font.endsWith("Bold") -> FontWeight.Bold
             font.endsWith("Regular") -> FontWeight.Normal
             else -> fail("unknown Figma font weight in \"$font\"")
@@ -230,13 +218,7 @@ class FigmaParityTest {
                     problems += "$name: line height ${style.lineHeight} != ${spec["lh"]}"
                 }
                 val want = figmaWeight(font)
-                val deviation = weightDeviations[name]
-                if (deviation == null) {
-                    if (style.fontWeight != want) problems += "$name: weight ${style.fontWeight} != Figma $want"
-                } else {
-                    if (deviation == want) problems += "$name: listed as a weight deviation but Figma already says $want"
-                    if (style.fontWeight != deviation) problems += "$name: weight ${style.fontWeight} != the recorded deviation $deviation"
-                }
+                if (style.fontWeight != want) problems += "$name: weight ${style.fontWeight} != Figma $want"
             }
             assertTrue(problems.isEmpty(), problems.joinToString("\n"))
         }

@@ -344,8 +344,6 @@ CIEDE2000 distance between trust colours, after Machado et al. 2009 at severity 
 stroke, rail widths, density (control height, gap, body text) and every text style's size and line height match. Every Figma component maps to declared code
 (the mapping is in the test; Status/Item, Video, Command/Panel, Status/Strip and the four Map/* pieces live in `:shared` because they only exist on the console screen).
 
-**Weights differ from Figma on purpose.** Figma asks for Plex Sans Bold (Title, Focal) and Plex Mono SemiBold or Regular (Value, Value small, Focal value). Only Plex Sans 400/600 and
-Plex Mono 500 are bundled: each extra weight is another font file in a web bundle that must load quickly, and 500 reads better than 400 at 12 sp on a dark map. The test pins both sides
-of each deviation, so adding the font (and removing the entry) or changing a weight fails the build until this note and the test agree.
+Font weights match too (Plex Sans Regular and SemiBold, Plex Mono Medium): the test fails on any difference in family, size, line height or weight.
 
 **In code, not in Figma:** the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, and `stroke/regular`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
