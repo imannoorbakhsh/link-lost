@@ -145,7 +145,7 @@ private fun CriticalCard(
     Column(Modifier.fillMaxWidth().testTag("decision-${card.id}")) {
         FocalHeader(
             "Decision queue · ${s.decisions.size}",
-            if (drones.size == 1) "Link lost · D${drones.single().id.number}" else "Link lost · ${drones.size} aircraft",
+            if (drones.size == 1) "Link lost · D${drones.single().id.number}" else "Link lost · ${drones.size} drones",
             FocalTone.Lost,
             figure = silentSince?.let { formatMmSs(s.nowMs - it) },
             meta = {
@@ -156,7 +156,7 @@ private fun CriticalCard(
                 }
             },
         ) { LlText(card.title) }
-        SectionHeader(if (wholeFleet) "Next: one command for all, or one by one" else "Next: one decision per aircraft")
+        SectionHeader(if (wholeFleet) "Next: one command for all, or one by one" else "Next: one decision per drone")
         if (wholeFleet) {
             ActionRow(
                 card.choices.filterIsInstance<DecisionChoice.IssueAll>().mapIndexed { i, c ->
