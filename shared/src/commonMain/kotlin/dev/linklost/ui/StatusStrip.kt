@@ -87,7 +87,7 @@ private fun Identity(s: ConsoleSnapshot) {
     Row(horizontalArrangement = Arrangement.spacedBy(LinkLost.spacing.md), verticalAlignment = Alignment.CenterVertically) {
         LlText("LINK LOST", role = TextRole.BodyStrong, maxLines = 1)
         LlText("SIMULATION", role = TextRole.Label, maxLines = 1)
-        LlText("${s.drones.size} UAV", role = TextRole.Small, tone = Tone.Muted, maxLines = 1)
+        LlText("${s.drones.size} drones", role = TextRole.Small, tone = Tone.Muted, maxLines = 1)
     }
 }
 
