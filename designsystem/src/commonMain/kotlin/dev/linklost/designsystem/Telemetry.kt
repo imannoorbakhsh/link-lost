@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import dev.linklost.core.epistemic.Epistemic
 import dev.linklost.core.epistemic.EpistemicKind
+import dev.linklost.core.epistemic.EpistemicPolicy
 import dev.linklost.core.epistemic.ageMs
 import dev.linklost.core.epistemic.kind
 import dev.linklost.core.model.formatMmSs
@@ -26,8 +27,10 @@ data class Measure(
 )
 
 /** Tenths of a second while a report is fresh ("0.3 s"), mm:ss once age matters ("00:12 ago"). */
-fun ageMeasure(ageMs: Long): Measure =
-    if (ageMs < 2_000) Measure("${ageMs / 1_000}.${ageMs % 1_000 / 100}", "s") else Measure(formatMmSs(ageMs), "ago")
+fun ageMeasure(ageMs: Long): Measure {
+    val fresh = ageMs < EpistemicPolicy.VERIFIED_MAX_AGE_MS
+    return if (fresh) Measure("${ageMs / 1_000}.${ageMs % 1_000 / 100}", "s") else Measure(formatMmSs(ageMs), "ago")
+}
 
 /** The one number that says how far to trust a position: its error when estimated, otherwise its age. */
 fun trustMeasure(
