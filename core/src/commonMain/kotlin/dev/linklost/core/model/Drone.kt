@@ -26,6 +26,5 @@ data class MissionMap(
 
 /** One terrain contour level as independent line segments (marching-squares output). */
 data class Contour(
-    val levelM: Double,
     val segments: List<Pair<Vec2, Vec2>>,
 )

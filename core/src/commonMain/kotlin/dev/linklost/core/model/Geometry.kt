@@ -44,18 +44,3 @@ fun Vec2.isInside(polygon: List<Vec2>): Boolean {
     }
     return inside
 }
-
-/** Shortest distance from this point to the closed polygon outline. */
-fun Vec2.distanceToOutline(polygon: List<Vec2>): Double =
-    polygon.indices.minOf { i -> distanceToSegment(polygon[i], polygon[(i + 1) % polygon.size]) }
-
-private fun Vec2.distanceToSegment(
-    a: Vec2,
-    b: Vec2,
-): Double {
-    val ab = b - a
-    val lenSq = ab.x * ab.x + ab.y * ab.y
-    if (lenSq == 0.0) return distanceTo(a)
-    val t = (((x - a.x) * ab.x + (y - a.y) * ab.y) / lenSq).coerceIn(0.0, 1.0)
-    return distanceTo(a + ab * t)
-}

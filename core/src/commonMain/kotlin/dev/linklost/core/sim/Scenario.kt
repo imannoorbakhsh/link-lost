@@ -145,7 +145,7 @@ internal object Terrain {
                     segments += cellSegments(grid, r, c, cellM, level)
                 }
             }
-            Contour(level, segments)
+            Contour(segments)
         }
     }
 
