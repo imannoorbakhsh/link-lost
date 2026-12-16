@@ -40,6 +40,8 @@ private data class Shot(
     val ui: ConsoleUiState,
     val widthPx: Int = 1440,
     val heightPx: Int = 900,
+    /** Pixels per dp: 2 renders a high-density screen at twice the pixel size. */
+    val scale: Float = 1f,
 )
 
 /** Runs the sim tick by tick so the map's velocity lines come from real successive reports, as in the app. */
@@ -300,6 +302,25 @@ private fun reviewSet(): List<Shot> {
         }
 }
 
+/** The design states in Night, Day and Glove at 1x and 2x, for checking line and text sharpness. Not committed. */
+private fun visualCheck(): List<Shot> {
+    val states = setOf("design-1-current", "design-2-link-lost", "design-3-armed", "design-4-restored")
+    val frames = designFrames().filter { it.name in states }
+    val variants =
+        listOf<Pair<String, (ConsoleUiState) -> ConsoleUiState>>(
+            "night" to { it.copy(theme = ThemeMode.Night) },
+            "day" to { it.copy(theme = ThemeMode.Day) },
+            "glove" to { it.copy(theme = ThemeMode.Night, density = DensityMode.Glove) },
+        )
+    return listOf(1f, 2f).flatMap { scale ->
+        frames.flatMap { f ->
+            variants.map { (name, ui) ->
+                Shot("${scale.toInt()}x/${f.name.removePrefix("design-")}-$name", f.snapshot, ui(f.ui), scale = scale)
+            }
+        }
+    }
+}
+
 /** Two renders side by side at full width, so a review sheet stays readable. */
 private fun pairSheet(
     a: Image,
@@ -312,7 +333,7 @@ private fun pairSheet(
 }
 
 private fun render(shot: Shot): Image =
-    ImageComposeScene(shot.widthPx, shot.heightPx, Density(1f)) {
+    ImageComposeScene((shot.widthPx * shot.scale).toInt(), (shot.heightPx * shot.scale).toInt(), Density(shot.scale)) {
         LinkLostTheme(theme = shot.ui.theme, density = shot.ui.density) {
             ConsoleScreen(shot.snapshot, shot.ui, {}, motion = motions[shot.snapshot].orEmpty())
         }
@@ -340,10 +361,12 @@ private fun contactSheet(images: List<Image>): Image {
     return surface.makeImageSnapshot()
 }
 
-/** args: [docs/screenshots] [contact-sheet dir, not committed]. */
+/** args: [docs/screenshots] [contact-sheet dir, not committed] [visual-check dir, not committed]. */
 fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "docs/screenshots" }).apply { mkdirs() }
     val sheets = File(args.getOrElse(1) { "build/screenshot-sheets" }).apply { mkdirs() }
+    val check = File(args.getOrElse(2) { "build/visual-check" })
+    for (shot in visualCheck()) render(shot).writePng(File(check, "${shot.name}.png").apply { parentFile.mkdirs() })
     for (shot in designFrames() + shots()) render(shot).writePng(File(out, "${shot.name}.png"))
     val states = File(out, "states").apply { mkdirs() }
     stateMatrix().chunked(4).forEach { variants ->
