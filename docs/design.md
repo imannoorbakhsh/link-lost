@@ -1,12 +1,12 @@
 # Design: operator, tasks, flows
 
-> **Desk assumptions, not user research.** Everything below was written at a desk from the brief and general knowledge
+> Desk assumptions, not user research. Everything below was written at a desk from the brief and general knowledge
 > of supervisory-control interfaces. No operators were interviewed or observed, and no data was collected.
 > Treat each statement as a hypothesis to test; `docs/field-test-notes.md` is the form for that.
 
 ## Operator (assumed)
 
-- One trained operator supervising **four** semi-autonomous recon/relay drones from a ground station: a laptop at a desk,
+- One trained operator supervising four semi-autonomous recon/relay drones from a ground station: a laptop at a desk,
   or a rugged tablet in the field.
 - Their attention is split. They glance at the console between other tasks rather than watching it continuously.
 - They may wear gloves (tablet use), work in bright daylight or at night, and act under time pressure.
@@ -34,9 +34,9 @@ in colour, line style, icon and words. Nothing needs action, so the headline rea
 1. The top bar shows *No link mm:ss*, and telemetry turns Stale with *Last seen mm:ss*.
 2. Positions become Estimated (Extrapolated in code, shown as Estimated), with rings that grow over time.
 3. The video panel freezes on the last frame, dimmed and labelled with its age.
-4. At 30 s, one **grouped card** appears: "Link lost · 4 drones", with the time since contact.
-5. The operator either acts on all drones (*All: Return home*) or drone by drone. A command given while the link is down **queues**, and if the link
-   stays down past 20 s it **expires** rather than firing late.
+4. At 30 s, one grouped card appears: "Link lost · 4 drones", with the time since contact.
+5. The operator either acts on all drones (*All: Return home*) or drone by drone. A command given while the link is down queues, and if the link
+   stays down past 20 s it expires rather than firing late.
 6. When the link returns, queued commands go out and the decision queue offers **Retry** for anything that timed out.
 
 ### C. GNSS jammed (link up)
@@ -47,7 +47,7 @@ doesn't depend on GNSS. The operator can keep working but should not trust exact
 ### D. Command lifecycle
 
 Desktop: select (`1`–`4`), stage (button or `Space`), confirm (`Shift+Enter` or Confirm). Glove: slide to commit.
-The status reads *Queued → Sent → Acknowledged / Failed / Timed out*. **Success only shows after the drone acknowledges.**
+The status reads *Queued → Sent → Acknowledged / Failed / Timed out*. Success only shows after the drone acknowledges.
 A failure or timeout raises a card with Retry.
 
 ### E. Mission planning
@@ -64,11 +64,11 @@ A one-line banner says what the console is and offers the 50-second guided scena
 
 | # | Assumption | Why it matters | How to test it |
 | --- | --- | --- | --- |
-| A1 | Operators read state from **icons and words**, not just colour. | Colour-blindness, glare, night use. | Tester task 4 in the field form; ask what a dashed amber badge means. |
+| A1 | Operators read state from icons and words, not just colour. | Colour-blindness, glare, night use. | Tester task 4 in the field form; ask what a dashed amber badge means. |
 | A2 | "**Last seen mm:ss**" is understood faster than an absolute timestamp. | Age is what matters for trust. | Compare answers to "how old is this battery reading?" |
-| A3 | An **uncertainty ring** is read as "the drone is somewhere in here", not as a zone or a target. | Misreading changes decisions. | Ask testers to describe the ring in their own words. |
-| A4 | **The decision queue first** in the right rail beats details first when something is wrong. | Time to first correct action. | Time from link loss to the first command. |
-| A5 | One **grouped** link-loss card beats one card per drone. | Less noise, same control. | Watch whether testers find the per-drone actions. |
+| A3 | An uncertainty ring is read as "the drone is somewhere in here", not as a zone or a target. | Misreading changes decisions. | Ask testers to describe the ring in their own words. |
+| A4 | The decision queue first in the right rail beats details first when something is wrong. | Time to first correct action. | Time from link loss to the first command. |
+| A5 | One grouped link-loss card beats one card per drone. | Less noise, same control. | Watch whether testers find the per-drone actions. |
 | A6 | Two-step commands (stage + confirm) are worth the extra step on desktop; slide-to-commit is enough in gloves. | Errors versus speed. | Count accidental commands and abandoned confirms. |
 | A7 | "**Timed out · outcome unknown**" leads operators to check the drone's mode rather than retry blindly. | Duplicate or conflicting commands. | Observe what they do after a timeout. |
 | A8 | Glove targets of 56 dp are big enough on a tablet with gloves. | Mis-taps. | Gloved trial on a real tablet (not yet done; only an emulator was used). |

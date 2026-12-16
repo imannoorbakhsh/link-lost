@@ -21,14 +21,14 @@ shared        ConsoleScreen (stateless) + LinkLostConsole (stateful host), map, 
 desktopApp / webApp / androidApp   thin entry points (Android starts in Glove density)
 ```
 
-**One tick, end to end:**
+One tick, end to end:
 1. `ConsoleController.run()` waits on a `TickClock`, which paces against absolute deadlines.
 2. `ConsoleSimulation.tick()` passes the queued operator actions to `SimEngine.step`.
 3. The step runs: physics → ground station sends or expires commands → telemetry goes out → packets due now are delivered → decision cards are raised.
-4. `project(world)` builds a `ConsoleSnapshot` of what the **ground station believes**: `Epistemic` values, commands, cards. It never contains ground truth.
+4. `project(world)` builds a `ConsoleSnapshot` of what the ground station believes: `Epistemic` values, commands, cards. It never contains ground truth.
 5. Compose collects the `StateFlow`. Operator input becomes `UiIntent → reduce() → (new UI state, [ConsoleAction])`, and the actions are queued for the next tick.
 
-**Rules the build enforces:**
+Rules the build enforces:
 - `designRules` fails on raw colours, dp, sp or density-scaled pixels in UI code, on own text styles, on clickables that skip
   `Modifier.interactive` (56 dp in glove mode), on modal dialogs, on "success" wording, and on any `core.sim` import outside `core`.
   It also checks the token floors: text at least 12, glove targets at least 56.
@@ -40,11 +40,11 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 
 | Decision | Why | Cost / trade-off |
 | --- | --- | --- |
-| **Trust is part of the data type** (`Epistemic<T>`: Verified < 2 s, Stale, Estimated, Lost ≥ 60 s). Each state gets colour + line style + icon + words. | The UI cannot show a value without its trust level. That removes the main failure: acting on old data that looks live. | More verbose UI code, and every component needs four states. The thresholds are guesses (see the open questions in `design.md`). |
-| **Commands never claim success early**: Queued → Sent → Acknowledged/Failed/TimedOut; queued expires at 20 s; the drone also refuses expired commands; a retry is a new command. | No silent "it worked". An old command can't fire minutes later after the link returns. | A late acknowledgement after a timeout is ignored, so the operator must check the drone's mode. More states to explain. |
-| **Pure, deterministic sim** behind a facade: `step(world, actions)`, seeded hash noise, actions applied on the next tick. | Every rule is unit-testable with exact boundaries (the 30 s card, 20 s expiry, 60 s Lost). Runs replay identically. | The sim is simple: per-drone links with loss, delay and jitter but no propagation, synthetic terrain, no wind. The UI is honest about a toy world. |
-| **A decision queue, not alerts**: one docked queue, first in the right rail; link loss grouped into **one card per cause** with group and per-drone actions. | What to do next is the first thing on screen; no modal interrupts. | The cause is the recorded outage (a relay, a link drop); a drone that went silent without one falls back to grouping by the tick it went silent. |
-| **Canvas map and tokens, no SDKs**: everything drawn on Compose Canvas; theme generated from `tokens.json`. | No API keys, works on desktop, web (Wasm) and Android from one codebase; the design system is enforced, not suggested. | No real geography; map rendering and hit-testing are ours to maintain. |
+| Trust is part of the data type (`Epistemic<T>`: Verified < 2 s, Stale, Estimated, Lost ≥ 60 s). Each state gets colour + line style + icon + words. | The UI cannot show a value without its trust level. That removes the main failure: acting on old data that looks live. | More verbose UI code, and every component needs four states. The thresholds are guesses (see the open questions in `design.md`). |
+| Commands never claim success early: Queued → Sent → Acknowledged/Failed/TimedOut; queued expires at 20 s; the drone also refuses expired commands; a retry is a new command. | No silent "it worked". An old command can't fire minutes later after the link returns. | A late acknowledgement after a timeout is ignored, so the operator must check the drone's mode. More states to explain. |
+| Pure, deterministic sim behind a facade: `step(world, actions)`, seeded hash noise, actions applied on the next tick. | Every rule is unit-testable with exact boundaries (the 30 s card, 20 s expiry, 60 s Lost). Runs replay identically. | The sim is simple: per-drone links with loss, delay and jitter but no propagation, synthetic terrain, no wind. The UI is honest about a toy world. |
+| A decision queue, not alerts: one docked queue, first in the right rail; link loss grouped into one card per cause with group and per-drone actions. | What to do next is the first thing on screen; no modal interrupts. | The cause is the recorded outage (a relay, a link drop); a drone that went silent without one falls back to grouping by the tick it went silent. |
+| Canvas map and tokens, no SDKs: everything drawn on Compose Canvas; theme generated from `tokens.json`. | No API keys, works on desktop, web (Wasm) and Android from one codebase; the design system is enforced, not suggested. | No real geography; map rendering and hit-testing are ours to maintain. |
 
 ## 3. Known weaknesses (honest list)
 
@@ -73,7 +73,7 @@ desktopApp / webApp / androidApp   thin entry points (Android starts in Glove de
 2. "Why not just show the last value with a timestamp?"
    Timestamps make the operator do arithmetic under pressure. Trust as a type forces every surface to show the state, and the redundant cues (line style, icon, words) also work for colour-blind users and in glare.
 3. "How do you know the uncertainty ring is honest?"
-   It grows at 3 m/s, which is faster than the sim's worst INS drift (0.6 m/s). A test checks that the true position always stays inside the ring the operator sees. That is honest **for this sim**; a real system would need a calibrated error model.
+   It grows at 3 m/s, which is faster than the sim's worst INS drift (0.6 m/s). A test checks that the true position always stays inside the ring the operator sees. That is honest for this sim; a real system would need a calibrated error model.
 4. "What happens to a command sent just before the link drops?"
    If no acknowledgement arrives within 8 s it becomes *Timed out · outcome unknown*. A late acknowledgement is ignored by design, so the history never moves backwards, and the mode telemetry shows what really happened.
 5. "Your 2 s / 60 s / 20 s numbers: where are they from?"
