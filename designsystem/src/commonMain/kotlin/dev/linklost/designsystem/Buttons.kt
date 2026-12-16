@@ -131,7 +131,7 @@ fun KeyHint(
     }
 }
 
-/** A command action with the honest status of the last time it was issued below it (stacked layouts). */
+/** A command button with the status of its last issue below it (stacked layouts). */
 @Composable
 fun CommandButton(
     label: String,

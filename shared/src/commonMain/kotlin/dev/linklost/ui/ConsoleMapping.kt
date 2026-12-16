@@ -149,7 +149,7 @@ fun groundSpeed(
 data class ReturnPlan(
     val from: Vec2,
     val distanceM: Double,
-    /** Null while the drone is not moving: no speed, no honest arrival time. */
+    /** Null while the drone is not moving: without a speed there is no arrival time. */
     val seconds: Long?,
     val leavesGeofence: Boolean,
 )

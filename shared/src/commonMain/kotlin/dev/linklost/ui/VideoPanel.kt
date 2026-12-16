@@ -104,8 +104,7 @@ fun VideoPanel(
                             map,
                             size.width,
                             size.height,
-                            // In the feed the terrain IS the content, so it uses the readable muted tone,
-                            // not the decorative contour token (near-invisible at night by design).
+                            // The terrain is the picture here: readable muted, not the faint map contour colour.
                             palette.muted,
                             palette.line,
                             palette.text,
