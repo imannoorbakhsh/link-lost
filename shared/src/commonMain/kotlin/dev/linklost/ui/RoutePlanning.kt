@@ -20,14 +20,10 @@ data class RouteDraft(
     fun move(
         index: Int,
         p: Vec2,
-    ): RouteDraft =
-        if (index in
-            waypoints.indices
-        ) {
-            copy(waypoints = waypoints.toMutableList().also { it[index] = p }, selected = index)
-        } else {
-            this
-        }
+    ): RouteDraft {
+        if (index !in waypoints.indices) return this
+        return copy(waypoints = waypoints.toMutableList().also { it[index] = p }, selected = index)
+    }
 
     fun select(index: Int?): RouteDraft = copy(selected = index?.takeIf { it in waypoints.indices })
 

@@ -163,14 +163,8 @@ fun MissionMapView(
                     // Hit-test at the press, not after touch slop: a quick drag would miss the waypoint and pan the map.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        val hit =
-                            latestDraft?.takeUnless { it.reviewing }?.let {
-                                draftHit(
-                                    down.position.x,
-                                    down.position.y,
-                                    target.toPx() / 2,
-                                )
-                            }
+                        val editing = latestDraft?.takeUnless { it.reviewing }
+                        val hit = editing?.let { draftHit(down.position.x, down.position.y, target.toPx() / 2) }
                         val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
                         if (hit != null) {
                             latestOnPlan(UiIntent.PlanSelect(hit))
@@ -196,15 +190,9 @@ fun MissionMapView(
                         val editing = latestDraft?.takeUnless { it.reviewing }
                         if (editing != null) {
                             val hit = draftHit(tap.x, tap.y, hitPx)
-                            latestOnPlan(
-                                if (hit !=
-                                    null
-                                ) {
-                                    UiIntent.PlanSelect(hit)
-                                } else {
-                                    UiIntent.PlanAdd(c.toWorld(tap.x, tap.y, size.width, size.height))
-                                },
-                            )
+                            val intent =
+                                hit?.let { UiIntent.PlanSelect(it) } ?: UiIntent.PlanAdd(c.toWorld(tap.x, tap.y, size.width, size.height))
+                            latestOnPlan(intent)
                             return@detectTapGestures
                         }
                         latestSnapshot.drones

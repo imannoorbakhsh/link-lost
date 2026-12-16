@@ -211,16 +211,8 @@ fun ConsoleUiState.reduce(
             )
         UiIntent.ConfirmStaged ->
             staged?.let {
-                val actions =
-                    if (commands.isPending(
-                            it.droneId,
-                            it.kind,
-                        )
-                    ) {
-                        emptyList()
-                    } else {
-                        listOf(ConsoleAction.IssueCommand(it.droneId, it.kind))
-                    }
+                val duplicate = commands.isPending(it.droneId, it.kind)
+                val actions = if (duplicate) emptyList() else listOf(ConsoleAction.IssueCommand(it.droneId, it.kind))
                 Reduction(copy(staged = null), actions)
             } ?: Reduction(this)
         UiIntent.Cancel ->
