@@ -312,7 +312,8 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Colour vision: colour alone fails
 
-CIEDE2000 distance between trust colours, after Machado et al. 2009 at severity 1.0. Below about 10 we treat a pair as too close.
+CIEDE2000 distance (a standard colour-difference score) between trust colours, after Machado et al. 2009 at severity 1.0. Below about 10 we
+treat a pair as too close. The columns are typical vision, deuteranopia (green-blind) and protanopia (red-blind).
 
 | Pair | Night: normal / deut. / prot. | Day: normal / deut. / prot. |
 | --- | --- | --- |

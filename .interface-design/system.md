@@ -89,5 +89,6 @@ Generated with milsymbol 3.0.6 (MIT), informed by STANAG APP-6. Not a compliant 
 
 ## Colour vision check
 
-CIEDE2000 after Machado 2009, severity 1.0. Night verified/stale is 1.8 in deuteranopia and day stale/lost is 2.7.
-Colour alone fails there, which is why H1 is a hard rule. The full table is on the Handoff page.
+Trust colours were compared with CIEDE2000 (a standard colour-difference score) after simulating colour blindness with the Machado 2009
+model at full severity. A score under 10 is too close. For green-blind viewers (deuteranopia), night verified/stale scores 1.8 and
+day stale/lost scores 2.7. Colour alone fails there, which is why H1 is a hard rule. The full table is on the Handoff page.
