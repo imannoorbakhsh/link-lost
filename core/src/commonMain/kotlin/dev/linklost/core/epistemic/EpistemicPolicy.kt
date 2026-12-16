@@ -13,7 +13,7 @@ object EpistemicPolicy {
     /** Error radius right after the last good fix. */
     const val BASE_UNCERTAINTY_M = 5.0
 
-    /** Error growth per second without a fix; deliberately above the sim's worst INS drift. */
+    /** Error growth per second without a fix; deliberately above the sim's worst dead-reckoning drift. */
     const val UNCERTAINTY_GROWTH_M_PER_S = 3.0
 
     fun <T> classify(
@@ -64,7 +64,7 @@ object EpistemicPolicy {
     }
 }
 
-/** What a drone last said about where it is. [position] is the drone's own (possibly INS) estimate. */
+/** What a drone last said about where it is. [position] is the drone's own estimate, dead-reckoned while it has no GNSS fix. */
 data class PositionReport(
     val position: Vec2,
     val velocity: Vec2,

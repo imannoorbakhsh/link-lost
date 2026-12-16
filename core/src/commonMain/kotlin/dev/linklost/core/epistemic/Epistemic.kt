@@ -22,7 +22,7 @@ sealed interface Epistemic<out T> {
         override val lastSeenAtMs: Long,
     ) : Epistemic<T>
 
-    /** Estimated rather than measured; [uncertaintyM] is the 1-sigma-ish error radius in metres. */
+    /** Estimated rather than measured; [uncertaintyM] is the error radius in metres. */
     data class Extrapolated<out T>(
         val value: T,
         override val lastSeenAtMs: Long,

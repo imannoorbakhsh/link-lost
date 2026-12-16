@@ -146,7 +146,7 @@ internal data class DroneTruth(
     val route: List<Vec2>,
     val waypointIndex: Int,
     val holdPoint: Vec2?,
-    /** Accumulated INS error while GNSS is jammed; zero with a fix. */
+    /** Accumulated dead-reckoning drift while GNSS is jammed; zero with a fix. */
     val insDrift: Vec2,
     val driftRate: Vec2,
     val altitudePhase: Double,

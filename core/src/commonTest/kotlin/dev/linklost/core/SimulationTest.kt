@@ -247,7 +247,7 @@ class SimulationTest {
             val snap = sim.runUntil(t)
             for (truth in sim.currentWorld.drones) {
                 val est = assertIs<Epistemic.Extrapolated<Vec2>>(snap.drone(truth.id)!!.position)
-                // Operator's ring must contain the drone's real position (INS drift < uncertainty growth).
+                // Operator's ring must contain the drone's real position (dead-reckoning drift < uncertainty growth).
                 assertTrue(truth.position.distanceTo(est.value) <= est.uncertaintyM, "${truth.callsign} inside ring at $t")
             }
             val radius = assertIs<Epistemic.Extrapolated<Vec2>>(snap.drone(kestrel)!!.position).uncertaintyM

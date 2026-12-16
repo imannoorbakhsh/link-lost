@@ -69,7 +69,7 @@ class ReconnectReportTest {
                     .reconnect,
             )
         val drifted = report.drones.filter { it.driftDirection != null }
-        assertTrue(drifted.isNotEmpty(), "INS drift while jammed moves at least one drone off its estimate")
+        assertTrue(drifted.isNotEmpty(), "Dead-reckoning drift while jammed moves at least one drone off its estimate")
         assertTrue(drifted.all { it.driftM >= DroneReconnect.DRIFT_NONE_BELOW_M })
         assertTrue(report.drones.filter { it.driftDirection == null }.all { it.driftM < DroneReconnect.DRIFT_NONE_BELOW_M })
     }
