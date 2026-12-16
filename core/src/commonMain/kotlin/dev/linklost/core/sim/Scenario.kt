@@ -87,7 +87,7 @@ internal object Scenario {
                         route = plan.route,
                         waypointIndex = 1,
                         holdPoint = null,
-                        insDrift = Vec2.ZERO,
+                        driftError = Vec2.ZERO,
                         driftRate = Vec2(cos(driftAngle), sin(driftAngle)) * World.INS_DRIFT_M_PER_S,
                         altitudePhase = Noise.signed(seed, i.toLong(), 4) * PI,
                         lastGnssFixAtMs = 0,

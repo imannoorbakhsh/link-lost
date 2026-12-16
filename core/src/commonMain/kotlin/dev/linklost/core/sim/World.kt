@@ -147,7 +147,7 @@ internal data class DroneTruth(
     val waypointIndex: Int,
     val holdPoint: Vec2?,
     /** Accumulated dead-reckoning drift while GNSS is jammed; zero with a fix. */
-    val insDrift: Vec2,
+    val driftError: Vec2,
     val driftRate: Vec2,
     val altitudePhase: Double,
     val lastGnssFixAtMs: Long,
@@ -158,7 +158,7 @@ internal data class DroneTruth(
     val handled: Map<String, String?> = emptyMap(),
 ) {
     /** What the drone itself believes its position is. */
-    val estimatedPosition: Vec2 get() = position + insDrift
+    val estimatedPosition: Vec2 get() = position + driftError
 }
 
 internal sealed interface Packet {

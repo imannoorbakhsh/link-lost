@@ -215,7 +215,7 @@ internal object SimEngine {
             mode = nextMode,
             holdPoint = nextHold,
             waypointIndex = nextWaypoint,
-            insDrift = if (noFix(w, d)) d.insDrift + d.driftRate * DT_S else Vec2.ZERO,
+            driftError = if (noFix(w, d)) d.driftError + d.driftRate * DT_S else Vec2.ZERO,
             lastGnssFixAtMs = if (noFix(w, d)) d.lastGnssFixAtMs else w.nowMs,
         )
     }
