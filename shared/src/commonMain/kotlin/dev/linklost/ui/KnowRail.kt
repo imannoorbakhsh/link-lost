@@ -51,7 +51,7 @@ internal fun Fleet(
     onIntent: (UiIntent) -> Unit,
 ) {
     SectionHeader("Fleet") {
-        if (ui.density == DensityMode.Desktop) LlText("1–${s.drones.size} select", role = TextRole.ValueSmall, tone = Tone.Muted)
+        if (ui.density == DensityMode.Desktop) LlText("keys 1–${s.drones.size}", role = TextRole.ValueSmall, tone = Tone.Muted)
     }
     s.drones.forEach { d ->
         val armed = ui.staged?.takeIf { it.droneId == d.id }

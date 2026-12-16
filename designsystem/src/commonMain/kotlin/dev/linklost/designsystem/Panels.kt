@@ -464,7 +464,7 @@ fun ReconnectPanel(
         }
         SectionHeader("Commands without an answer")
         Column(rail, verticalArrangement = Arrangement.spacedBy(LinkLost.spacing.md)) {
-            if (unanswered.isEmpty()) LlText("No commands expired.", role = TextRole.Small, tone = Tone.Muted)
+            if (unanswered.isEmpty()) LlText("Every command got an answer.", role = TextRole.Small, tone = Tone.Muted)
             unanswered.forEach { u ->
                 Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = aligned) {
                     Column(Modifier.weight(1f)) {

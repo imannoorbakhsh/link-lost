@@ -63,7 +63,7 @@ class ReconnectCardUiTest {
                     onNode(hasText(d.driftLabel()).and(hasAnyAncestor(hasTestTag("reconnect-${d.callsign}")))).assertExists()
                     onNode(hasText(d.batteryLabel()).and(hasAnyAncestor(hasTestTag("reconnect-${d.callsign}")))).assertExists()
                 }
-                onNode(hasText("No commands expired.").and(hasAnyAncestor(card))).assertExists()
+                onNode(hasText("Every command got an answer.").and(hasAnyAncestor(card))).assertExists()
                 if (m.second == DensityMode.Glove) {
                     val dismiss = onNode(hasText("Dismiss").and(hasClickAction()).and(hasAnyAncestor(card))).fetchSemanticsNode()
                     assertTrue(dismiss.size.height >= 56 * density.density - 0.5f, "Dismiss is ${dismiss.size.height}px in glove")

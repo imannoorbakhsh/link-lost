@@ -245,7 +245,7 @@ private fun ReconnectCards(
                 val style = command?.style() ?: CommandStatus.TimedOut.style()
                 UnansweredCommand(
                     "${e.kind.label} · D${e.droneId.number}",
-                    if (style == ExpiredStyle) "waited too long for the link" else "check mode before repeating",
+                    if (style == ExpiredStyle) "waited too long for the link" else "check the drone's mode before repeating",
                     style,
                 )
             },
@@ -360,7 +360,7 @@ private fun ArmedReview(
                 CommandKind.ResumeRoute ->
                     d.nextWaypoint.bestValue?.let { FactRow("Next waypoint") { Reading(Measure("$approx${it + 1}/${d.route.size}", "")) } }
                 CommandKind.HoldPosition, CommandKind.UploadRoute ->
-                    FactRow("Holds") { LlText("where the order reaches it", role = TextRole.Small) }
+                    FactRow("Holds at") { LlText("its position when the command arrives", role = TextRole.Small) }
             }
             TelemetryValue("Battery now", d.batteryPct, s.nowMs, { "${it.roundToInt()}" }, unit = "%")
         },
@@ -403,7 +403,7 @@ private fun SelectedFacts(
         TelemetryValue("Battery", d.batteryPct, s.nowMs, { "${it.roundToInt()}" }, showStatusLine = each, unit = "%")
         TelemetryValue("Mode", d.mode, s.nowMs, { it.label }, showStatusLine = each)
         TelemetryValue("GNSS", d.gnssFix, s.nowMs, { if (it) "fix" else "no fix" }, showStatusLine = each)
-        if (!each) TrustLine(d.batteryPct, s.nowMs, " (all five)")
+        if (!each) TrustLine(d.batteryPct, s.nowMs, " (all five readings)")
     }
 }
 
