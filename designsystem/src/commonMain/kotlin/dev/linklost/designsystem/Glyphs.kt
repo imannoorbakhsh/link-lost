@@ -27,21 +27,15 @@ enum class Glyph {
     Clock,
     Estimate,
     Lost,
-    Link,
     LinkOff,
-    Gnss,
     GnssOff,
     Warning,
     Info,
-    Sun,
-    Moon,
-    Glove,
     Bolt,
     Close,
     Retry,
     Send,
     Play,
-    Battery,
 }
 
 /** A [glyph] as a [size] square icon in the colour of [tone]. */
@@ -130,33 +124,16 @@ fun DrawScope.drawGlyph(
             circle(10f, effect = PathEffect.dashPathEffect(floatArrayOf(1.2f * u, 4f * u)))
             poly(7.5f to 15.5f, 12f to 8f, 16.5f to 15.5f)
         }
-        Glyph.Battery -> {
-            poly(4f to 8f, 18f to 8f, 18f to 16f, 4f to 16f, 4f to 8f)
-            line(21f, 10.5f, 21f, 13.5f)
-            line(7.5f, 12f, 11.5f, 12f)
-        }
         Glyph.Lost -> {
             circle(9f)
             line(8.5f, 8.5f, 15.5f, 15.5f)
             line(15.5f, 8.5f, 8.5f, 15.5f)
-        }
-        Glyph.Link -> {
-            line(4f, 18f, 4f, 14f)
-            line(9f, 18f, 9f, 10f)
-            line(14f, 18f, 14f, 7f)
-            line(19f, 18f, 19f, 4f)
         }
         Glyph.LinkOff -> {
             line(4f, 18f, 4f, 14f)
             line(9f, 18f, 9f, 10f)
             line(14f, 18f, 19f, 13f)
             line(19f, 18f, 14f, 13f)
-        }
-        Glyph.Gnss -> {
-            circle(3f)
-            circle(8f, effect = null)
-            line(12f, 1.5f, 12f, 4f)
-            line(12f, 20f, 12f, 22.5f)
         }
         Glyph.GnssOff -> {
             circle(3f)
@@ -172,23 +149,6 @@ fun DrawScope.drawGlyph(
             circle(9f)
             line(12f, 11f, 12f, 16f)
             line(12f, 8f, 12f, 8.01f)
-        }
-        Glyph.Sun -> {
-            circle(4f)
-            for ((a, b, c, d) in listOf(
-                listOf(12f, 2f, 12f, 4f),
-                listOf(12f, 20f, 12f, 22f),
-                listOf(2f, 12f, 4f, 12f),
-                listOf(20f, 12f, 22f, 12f),
-            )) {
-                line(a, b, c, d)
-            }
-        }
-        Glyph.Moon -> drawArc(color, 60f, 250f, false, p(4f, 4f), Size(16f * u, 16f * u), style = stroke)
-        Glyph.Glove -> {
-            poly(7f to 21f, 7f to 9f, 9.5f to 9f, 9.5f to 4f, 12f to 4f, 12f to 9f)
-            poly(12f to 6f, 14.5f to 6f, 14.5f to 10f)
-            poly(14.5f to 8f, 17f to 8f, 17f to 21f, 7f to 21f)
         }
         Glyph.Bolt -> poly(13f to 2f, 5f to 14f, 12f to 14f, 11f to 22f, 19f to 10f, 12f to 10f, 13f to 2f)
         Glyph.Close -> {
