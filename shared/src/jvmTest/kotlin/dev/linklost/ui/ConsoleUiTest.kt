@@ -209,6 +209,19 @@ class ConsoleUiTest {
         }
 
     @Test
+    fun anOldReportAgeIsMinutesAndSecondsWithoutAUnit() =
+        runComposeUiTest {
+            val sim = ConsoleSimulation()
+            sim.advanceBy(5_000)
+            sim.dispatch(ConsoleAction.DropLink)
+            val s = sim.advanceBy(4_000)
+            setContent { LinkLostTheme { ConsoleScreen(s, ConsoleUiState(introDismissed = true), {}) } }
+            val inSituation = hasAnyAncestor(hasTestTagExactly("situation"))
+            onNode(hasText("00:04") and inSituation, useUnmergedTree = true).assertExists()
+            assertEquals(0, onAllNodes(hasText("min") and inSituation, useUnmergedTree = true).fetchSemanticsNodes().size)
+        }
+
+    @Test
     fun everyClickableIsAtLeast56dpInGloveMode() =
         runComposeUiTest {
             val wide = snapshotAfterLinkDrop(31_000) // many cards and controls on screen

@@ -123,7 +123,7 @@ private fun Situation(s: ConsoleSnapshot) {
                 oldest == null -> LlText("Waiting for the first reports")
                 else -> {
                     LlText("All ${s.drones.size} reported within")
-                    Reading(ageMeasure(oldest).copy(unit = if (oldest < EpistemicPolicy.VERIFIED_MAX_AGE_MS) "s" else "min"))
+                    Reading(ageMeasure(oldest).copy(unit = if (oldest < EpistemicPolicy.VERIFIED_MAX_AGE_MS) "s" else ""))
                 }
             }
         }
