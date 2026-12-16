@@ -233,7 +233,7 @@ private fun ReconnectCards(
                 ReconnectChange(
                     key = d.callsign,
                     name = "D${d.droneId.number}",
-                    drift = d.driftDirection?.let { Measure("${d.driftM.roundToInt()}", "m ${it.name}") } ?: Measure("as estimated", ""),
+                    drift = d.driftDirection?.let { Measure("${d.driftM.roundToInt()}", "m ${it.name}") } ?: Measure("As estimated", ""),
                     driftSpoken = d.driftLabel(),
                     battery = "${d.batteryBeforePct.roundToInt()}→${d.batteryAfterPct.roundToInt()}",
                     batteryChange = d.batteryLabel(),
