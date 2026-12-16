@@ -122,12 +122,10 @@ fun VideoPanel(
                     .background(palette.map)
                     .testTag("video-state"),
                 word =
-                    if (video.kind == EpistemicKind.Lost) {
-                        "No video"
-                    } else if (video.kind == EpistemicKind.Verified) {
-                        "Live"
-                    } else {
-                        "Frozen"
+                    when (video.kind) {
+                        EpistemicKind.Lost -> "No video"
+                        EpistemicKind.Verified -> "Live"
+                        EpistemicKind.Stale, EpistemicKind.Extrapolated -> "Frozen"
                     },
                 spoken = state,
             )
