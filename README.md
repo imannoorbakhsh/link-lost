@@ -76,7 +76,7 @@ I set the design system, the rules and the gate; AI agents wrote most of the cod
 ## Built with
 
 Kotlin 2.5 Multiplatform and Compose Multiplatform 1.13 (desktop + Kotlin/Wasm). The map is hand-drawn on Compose Canvas: no map SDK, no API keys.
-237 JVM tests (core 98, designsystem 31, shared 108; last run 2026-12-16): domain rules, every command transition, contrast on every surface layer, colour vision, parity with the Figma export, that every
+238 JVM tests (core 98, designsystem 31, shared 109; last run 2026-12-16): domain rules, every command transition, contrast on every surface layer, colour vision, parity with the Figma export, that every
 figure on screen follows the snapshot, the map's visual hierarchy, components, keyboard flow, glove target sizes, map pointer input, label placement, velocity from reports,
 the guided scenario and the reconnect card.
 
