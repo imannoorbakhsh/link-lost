@@ -59,8 +59,8 @@ class LayoutFitTest {
         waitForIdle()
     }
 
-    /** Heron, the relay, goes down and takes Swift and Plover with it: the three-aircraft card of the design. */
-    private fun threeAircraftLost() =
+    /** Heron, the relay, goes down and takes Swift and Plover with it: the three-drone card of the design. */
+    private fun threeDronesLost() =
         ConsoleSimulation()
             .apply {
                 fun fault(
@@ -110,9 +110,9 @@ class LayoutFitTest {
     }
 
     @Test
-    fun inGloveDensityThreeLostAircraftFitWithFullSizeTargets() =
+    fun inGloveDensityThreeLostDronesFitWithFullSizeTargets() =
         runComposeUiTest {
-            render(threeAircraftLost(), ConsoleUiState(introDismissed = true, selected = DroneId(2), density = DensityMode.Glove))
+            render(threeDronesLost(), ConsoleUiState(introDismissed = true, selected = DroneId(2), density = DensityMode.Glove))
             assertEveryLinkDecisionFitsAboveTheDock(expectedRows = 3)
             val small =
                 onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { it.size.height < 56 * density.density - 0.5f }
@@ -120,7 +120,7 @@ class LayoutFitTest {
         }
 
     @Test
-    fun onDesktopFourLostAircraftFitWithoutScrolling() =
+    fun onDesktopFourLostDronesFitWithoutScrolling() =
         runComposeUiTest {
             render(linkLostWithATimedOutCommand(), ConsoleUiState(introDismissed = true, selected = DroneId(1)))
             assertEveryLinkDecisionFitsAboveTheDock(expectedRows = 4)

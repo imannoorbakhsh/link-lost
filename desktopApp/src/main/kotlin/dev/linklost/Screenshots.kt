@@ -110,8 +110,8 @@ private val scenarioRunning =
 private fun TrackedSim.closeEveryDecision() =
     inner.snapshot.decisions.forEach { dispatch(ConsoleAction.ResolveDecision(it.id, DecisionChoice.Dismiss)) }
 
-/** Heron (the relay) goes down and takes Swift and Plover with it, under jamming: one cause, three aircraft. */
-private fun TrackedSim.loseThreeAircraft() {
+/** Heron (the relay) goes down and takes Swift and Plover with it, under jamming: one cause, three drones. */
+private fun TrackedSim.loseThreeDrones() {
     fun fault(
         kind: FaultKind,
         drone: Int,
@@ -142,10 +142,10 @@ private fun designFrames(): List<Shot> {
             closeEveryDecision()
             advanceBy(1_000)
         }
-    val lost = sim { loseThreeAircraft() }
+    val lost = sim { loseThreeDrones() }
     val restored =
         sim {
-            loseThreeAircraft()
+            loseThreeDrones()
             dispatch(ConsoleAction.SetGnssJammed(false))
             dispatch(ConsoleAction.IssueCommand(DroneId(2), CommandKind.ReturnHome))
             advanceBy(12_000)
