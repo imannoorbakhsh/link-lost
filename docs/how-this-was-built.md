@@ -1,6 +1,6 @@
 # How this was built
 
-I set the questions and the rules. AI coding agents wrote most of the code inside them. I reviewed it, ran it, and sent work back. I have not tested it with real operators or on a physical tablet.
+I set the questions and the rules. The code is a mix: I wrote and rewrote parts by hand, and AI coding agents wrote a large share of the rest inside those rules. I reviewed it, ran it, and sent work back. I have not tested it with real operators or on a physical tablet.
 
 ## What I decided
 
@@ -12,7 +12,7 @@ The quality gate is `ktlintCheck`, `designRules`, the JVM tests, and the desktop
 
 ## What the agents did
 
-They wrote most of the Kotlin, the tests and first drafts of the docs, under `AGENTS.md`. The gate failed the build when they broke a rule.
+They wrote much of the Kotlin, many of the tests and first drafts of some docs, under `AGENTS.md`. The gate failed the build when they broke a rule.
 
 ## What I did
 

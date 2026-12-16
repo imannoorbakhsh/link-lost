@@ -133,7 +133,7 @@ private fun TrackedSim.loseThreeDrones() {
     advanceBy(6_000)
 }
 
-/** The frames of the approved design, one to one: same selection, same kind of situation, the sim's own numbers. */
+/** The frames of the approved design: same selection, same kind of situation, the sim's own numbers. */
 private fun designFrames(): List<Shot> {
     val ui = ConsoleUiState(introDismissed = true, selected = DroneId(2))
     val current =

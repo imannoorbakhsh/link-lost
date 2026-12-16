@@ -14,17 +14,17 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Epistemic thresholds
 
-- Age is measured from when a value was **measured** on the drone, not when it arrived. Latency therefore makes data older, as it should.
+- Age is measured from when a value was measured on the drone, not when it arrived. Latency therefore makes data older, as it should.
 - Boundaries are inclusive on the worse side: age `< 2 s` Verified, `2 s ≤ age < 60 s` Stale, `≥ 60 s` Lost.
-- Position is Verified only with a fresh report **and** a GNSS fix. Otherwise it is Extrapolated: dead-reckoned by the last reported velocity.
+- Position is Verified only with a fresh report and a GNSS fix. Otherwise it is Extrapolated: dead-reckoned by the last reported velocity.
   The radius is `5 m + 3 m/s × time since position was last known`. With GNSS jammed that clock starts at the last GNSS fix; with a stale link it starts at the last measurement.
-- 3 m/s growth is deliberately larger than the sim's INS drift (0.6 m/s). A test checks that the true position always stays inside the ring the operator sees.
+- 3 m/s growth is deliberately larger than the sim's worst dead-reckoning drift (0.6 m/s). A test checks that the true position always stays inside the ring the operator sees.
 - `Lost` keeps the last known value so the map can show a ghost of where the drone was.
 
 ### Command lifecycle
 
 - Legal transitions only: `Queued→Sent|TimedOut`, `Sent→Acknowledged|Failed|TimedOut`. Every terminal state is final. A test checks all 25 pairs.
-- Queued commands expire at **exactly** 20 s after creation. Expiry is checked *before* sending in each tick, so a command can't slip out at 20.0 s.
+- Queued commands expire at exactly 20 s after creation. Expiry is checked *before* sending in each tick, so a command can't slip out at 20.0 s.
 - Defence in depth: the drone also refuses any command that arrives after its expiry. An old command can't fire late even if it was sent at 19.9 s with high latency.
 - Sent commands with no reply time out after 8 s (the round trip with extra latency is 5.4 s). TimedOut means "outcome unknown", and the card says so.
   A reply that arrives after TimedOut is ignored, because TimedOut is terminal. The mode telemetry shows what actually happened.
@@ -45,7 +45,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 ### Design system (phase 2)
 
-- Fonts: IBM Plex Sans (400/600) plus **IBM Plex Mono 500 for numbers**. The Latin subset of Plex Sans
+- Fonts: IBM Plex Sans (400/600) plus IBM Plex Mono 500 for numbers. The Latin subset of Plex Sans
   has no `tnum` feature, so tabular figures come from a monospaced face instead of a font feature. OFL license in `designsystem/FONT-LICENSE-OFL.txt`.
 - Added two decorative tokens, `line` and `contour`. The surface vs bg contrast is only 1.10:1, so panels need a divider.
   They are exempt from contrast rules and never the only cue.
@@ -59,7 +59,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 - Desktop commands are two-step: click or Space *stages*, then Shift+Enter or Confirm sends. Glove mode uses slide-to-commit, where the gesture is the confirmation.
   Decision-card choices send immediately, since the card is already a deliberate choice.
 - The chaos drawer is a non-modal strip under the top bar. Esc cancels a staged command first and closes the drawer second.
-- Extrapolated values show their **error radius** (±m) instead of an age. With GNSS jammed and the link up the age is ~0 s, which says nothing.
+- Extrapolated values show their error radius (±m) instead of an age. With GNSS jammed and the link up the age is ~0 s, which says nothing.
 - The glove 56 dp test asserts the *requirement* (56), not the token. The first version read the token and passed with `minTarget = 40`.
   A mutation test caught that, and it now fails at 40.
 
@@ -132,7 +132,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 ### Mission planning
 
 - What existed before: fixed scenario routes, no editing, three one-tap commands. The console also read routes from ground *truth*,
-  which would have shown an unconfirmed route change. Fixed: the ground keeps `routes`, updated only by an **acknowledged** upload.
+  which would have shown an unconfirmed route change. Fixed: the ground keeps `routes`, updated only by an acknowledged upload.
 - Flow: *Edit route* copies the current route into a local draft. Tap the map to add a waypoint, drag one to move it, select and
   *Delete waypoint* (or the Delete key). *Review* lists exactly what will be sent and blocks it if a waypoint is outside the geofence.
   *Send route* (slide-to-commit in glove mode) issues one `UploadRoute` command.
@@ -153,7 +153,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
 
 - `MapPointerTest` sends real touch input to the map canvas: tap selects a drone at its *current* position (after 15 s of flight),
   tap adds a waypoint while editing, drag moves a waypoint, tap + Delete removes one.
-- The drag test **found a bug**: `detectDragGestures` reports the start *after* touch slop, so a quick drag began 20+ px from the waypoint,
+- The drag test found a bug: `detectDragGestures` reports the start *after* touch slop, so a quick drag began 20+ px from the waypoint,
   missed it and panned the map. The map now hit-tests at the press (`awaitFirstDown`), then follows with `drag`.
 - `tools/web-smoke.mjs` loads the production wasm bundle in a real Chromium-based browser (Edge or Chrome via `playwright-core`; no
   browser download): title marks a simulation, canvas mounts, two frames differ (it ticks), no console/page/HTTP errors. Not in CI yet.
@@ -171,7 +171,7 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   | map only 900×840 | 4.00 ms | 5.27 ms | 11.08 ms |
   | video panel only | 0.81 ms | 0.97 ms | 5.76 ms |
 
-  About 11 % of the 100 ms tick on average, with no frame over 25 ms. **Decision: no rendering optimisation.** The measurement doesn't justify it.
+  About 11 % of the 100 ms tick on average, with no frame over 25 ms. Decision: no rendering optimisation. The measurement doesn't justify it.
   Not measured: a real tablet, and the browser. Measure there before optimising.
 
 ## 2026-12-12
@@ -195,19 +195,8 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   replaced by flexible rows and `layout.valueSlot` in the reskin). Position is split into
   East / North rows so the digits line up.
 - The reconnect card shows per-drone badges: drift ("120 m NE of estimate", or "As estimated") and battery change ("−1 %").
-  **Trade-off:** `DecisionCard` only carries text, and `core` was out of bounds, so `ReconnectSummary` parses the text strictly and
+  Trade-off: `DecisionCard` only carries text, and `core` was out of bounds, so `ReconnectSummary` parses the text strictly and
   falls back to the plain text when anything doesn't match. Tested against real sim output. Proper fix: structured fields on the card.
-
-### Found, not fixed (core was out of bounds)
-
-- Right after the link returns, the grouped critical "No link to 4 drones" card can be raised although the link is up
-  (render: `docs/screenshots/states/reconnect-card-*.png`; raised 00:05 ago at T+00:40, i.e. at the moment of reconnecting).
-  Probably the link-card check runs before the returning packets are counted on that tick. Needs a core test and fix.
-
-### Cut for time
-
-- Step 3 (directional drone symbols with velocity vectors, range rings, coordinate readout) and step 4 (full-bleed layout experiment
-  in a copy) were not started. Three compile stalls (the known Windows file-call hang) cost about 25 minutes of the 2 hours.
 
 ### Fixed: "No link" card after the link was back (2026-12-12, afternoon)
 
@@ -220,11 +209,6 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   card 31 s into a 30 s outage, i.e. they depended on the bug. They now extend the outage so the link is still down when they look.
 - Glove: the reconnect card's battery badge wrapped alone under the callsign. Both badges now wrap as one pair. Glove screenshots
   render 2 600 px tall so the card is in frame.
-
-### Cut (second time)
-
-- Structured reconnect fields in `core` (the UI still parses card text; see above) and the map symbology work (directional symbols,
-  velocity vectors, range rings, the touching "Geofence"/"Home" labels in narrow). Four more compile stalls cost about 25 minutes.
 
 ## 2026-12-12 (evening): map symbols, map polish, restraint, layout experiment
 
@@ -245,10 +229,9 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   labels; healthy ones are 80 % size with quiet labels. Only the selected drone's route shows waypoints. New `grid` token,
   calmer contours, hairline geofence; a test keeps decoration quieter than every state colour.
 - Restraint. Quiet `Emphasis` for settings; healthy statuses without outlines; section titles demoted; title 18 → 16 sp;
-  Situation split into short labels in an 84 dp column. Per-screen questions: `docs/design-review/step3-restraint/NOTES.md`.
+  Situation split into short labels in an 84 dp column. Per-screen questions are in `docs/design-review/README.md`.
 - Layout experiment (full-bleed map, floating panels, docked commands) built in a copy, not merged; see
   `docs/layout-comparison.md`. Recommendation: keep the docked layout, consider a command dock.
-- Build stalls happened again (compile tasks hung in Windows file calls); each was recovered with the known workaround.
 
 ## 2026-12-13: core run
 
@@ -330,7 +313,7 @@ treat a pair as too close. The columns are typical vision, deuteranopia (green-b
 
 - We kept the colours (they also have to pass the contrast tests) and rely on glyph, border and word. `ColourVisionTest` pins the
   table and fails if two states share any of those three. This is a calculation, not a test with colour-blind people.
-- That is why **Lost has a long-dash border** where Figma draws it solid: solid is already Verified's border.
+- That is why Lost has a long-dash border where Figma draws it solid: solid is already Verified's border.
 
 ### Where the build differs from Figma, and why
 
@@ -341,7 +324,7 @@ treat a pair as too close. The columns are typical vision, deuteranopia (green-b
 - Recommended marks the first choice core offers for a card. Retry is never recommended: repeating a command whose outcome is
   unknown should be a deliberate choice.
 - Restored card: no drift outlines on the map. The report holds distance and direction, not the estimated position itself.
-- Kept although Figma leaves them out: Chaos, zoom and Fit, faint contours, Edit route.
+- Kept although Figma leaves them out: zoom and Fit, faint contours. The Figma map is simplified (schematic geofence, routes and contours), and the Glove frame leaves out the lower rail blocks that the app scrolls to.
 
 ### Figma parity (design-tokens/figma-export.json)
 
@@ -351,7 +334,7 @@ stroke, rail widths, density (control height, gap, body text) and every text sty
 
 Font weights match too (Plex Sans Regular and SemiBold, Plex Mono Medium): the test fails on any difference in family, size, line height or weight.
 
-**In code, not in Figma:** the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, and `stroke/regular`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
+In code, not in Figma: the `ok` colour (command acknowledged, same hex as `verified`), the decorative `contour` colour, `space/xxl`, and `stroke/regular`, and the layout slots (`valueSlot`, `commandSlot`, and so on).
 
 ### Pixel-sharp lines (visual check at 1x and 2x)
 
