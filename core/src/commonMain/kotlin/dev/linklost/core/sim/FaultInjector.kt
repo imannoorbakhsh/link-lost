@@ -31,18 +31,14 @@ internal object FaultInjector {
             FaultKind.GnssJamClear -> w.copy(gnssJammedSinceMs = null)
             FaultKind.GnssLost -> w.updateDrones(ids) { it.copy(faults = it.faults.copy(gnssLost = true)) }
             FaultKind.BatterySensorStale ->
-                w.updateDrones(
-                    ids,
-                ) { d -> d.copy(faults = d.faults.copy(frozenBattery = d.faults.frozenBattery ?: (d.batteryPct to w.nowMs))) }
+                w.updateDrones(ids) { d ->
+                    val frozen = d.faults.frozenBattery ?: (d.batteryPct to w.nowMs)
+                    d.copy(faults = d.faults.copy(frozenBattery = frozen))
+                }
             FaultKind.CameraFailed ->
                 w.updateDrones(ids) { d ->
-                    d.copy(
-                        faults =
-                            d.faults.copy(
-                                frozenFrame =
-                                    d.faults.frozenFrame ?: VideoFrame(d.estimatedPosition, d.headingDeg, w.nowMs),
-                            ),
-                    )
+                    val frozen = d.faults.frozenFrame ?: VideoFrame(d.estimatedPosition, d.headingDeg, w.nowMs)
+                    d.copy(faults = d.faults.copy(frozenFrame = frozen))
                 }
             FaultKind.ClearSensorFaults -> w.updateDrones(ids) { it.copy(faults = SensorFaults()) }
             FaultKind.Reset -> reset(w)
