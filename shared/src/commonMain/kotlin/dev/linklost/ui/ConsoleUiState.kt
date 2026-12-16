@@ -234,7 +234,7 @@ fun ConsoleUiState.reduce(
                 Reduction(copy(staged = null), listOf(ConsoleAction.IssueCommand(it, intent.kind)))
             } ?: Reduction(this)
         is UiIntent.CancelCommand -> Reduction(this, listOf(ConsoleAction.CancelCommand(intent.commandId)))
-        is UiIntent.Resolve -> Reduction(copy(selected = intent.card.droneId), resolve(intent.card, intent.choice, commands))
+        is UiIntent.Resolve -> Reduction(copy(selected = intent.card.droneId, staged = null), resolve(intent.card, intent.choice, commands))
         UiIntent.ToggleTheme -> Reduction(copy(theme = if (theme == ThemeMode.Day) ThemeMode.Night else ThemeMode.Day))
         UiIntent.ToggleDensity ->
             Reduction(copy(density = if (density == DensityMode.Glove) DensityMode.Desktop else DensityMode.Glove, staged = null))

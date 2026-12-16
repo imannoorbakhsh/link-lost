@@ -81,6 +81,22 @@ class ConsoleUiStateTest {
     }
 
     @Test
+    fun resolvingACardClearsAnArmedCommandForAnyDrone() {
+        val card = DecisionCard("battery-4", DroneId(4), Severity.Warning, "t", "d", 0, listOf(DecisionChoice.Dismiss))
+        val armed = base.reduce(UiIntent.Stage(CommandKind.ReturnHome)).state
+        assertEquals(DroneId(1), armed.staged?.droneId)
+        val r = armed.reduce(UiIntent.Resolve(card, DecisionChoice.Dismiss))
+        assertNull(r.state.staged, "a review that is no longer on screen must not stay armed")
+        assertTrue(
+            r.state
+                .reduce(UiIntent.ConfirmStaged)
+                .actions
+                .isEmpty(),
+            "Shift+Enter must not send it later",
+        )
+    }
+
+    @Test
     fun togglesFlip() {
         assertEquals(ThemeMode.Day, base.reduce(UiIntent.ToggleTheme).state.theme)
         assertEquals(DensityMode.Glove, base.reduce(UiIntent.ToggleDensity).state.density)
