@@ -110,7 +110,7 @@ fun DrawScope.drawHome(
 /** What [drawHome] covers. */
 fun DrawScope.homeBounds(at: Offset): Rect = Rect(at.x - 9 * density, at.y - 33 * density, at.x + 9 * density, at.y + density)
 
-/** Size of a chip drawn by [drawChip] around [word]. Same measures as [StateChip], for places where only Canvas can draw. */
+/** Size of a chip drawn by [drawChip] around [word]. Must match [StateChip]: both read chipPad, icon, spacing.sm and radius.md. */
 fun DrawScope.chipSize(word: TextLayoutResult): Size {
     val l = Tokens.layout
     val width = l.chipPad + l.icon + l.chipPad + Tokens.spacing.sm

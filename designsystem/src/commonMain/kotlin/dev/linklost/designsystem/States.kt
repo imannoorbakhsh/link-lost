@@ -68,7 +68,10 @@ fun lastSeenText(
 
 // ---------- chips ----------
 
-/** Border + glyph + word. [upcoming] mutes a state that has not happened yet, so a preview never reads as a result. */
+/**
+ * Border + glyph + word. [upcoming] mutes a state that has not happened yet, so a preview never reads as a result.
+ * [drawChip] draws the same chip on the map Canvas from the same tokens; change the two together.
+ */
 @Composable
 fun StateChip(
     style: StateStyle,
