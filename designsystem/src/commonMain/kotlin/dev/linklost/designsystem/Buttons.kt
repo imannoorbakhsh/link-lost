@@ -150,6 +150,9 @@ fun CommandButton(
     }
 }
 
+/** How far along the track a slide must reach to commit. */
+private const val COMMIT_AT = 0.85f
+
 /**
  * Glove-mode commit: drag the thumb past 85 % of the track. A tap alone never commits.
  * Screen readers get a single "Slide to …" action.
@@ -194,7 +197,7 @@ fun SlideToCommit(
         contentAlignment = Alignment.CenterStart,
     ) {
         LlText(
-            if (progress > 0.85f) "Release to $label" else "Slide to $label",
+            if (progress > COMMIT_AT) "Release to $label" else "Slide to $label",
             modifier = Modifier.align(Alignment.Center).padding(start = target),
             role = TextRole.Control,
             tone = if (enabled) Tone.Text else Tone.Muted,
@@ -209,7 +212,7 @@ fun SlideToCommit(
                     enabled = enabled,
                     state = rememberDraggableState { delta -> offsetPx = (offsetPx + delta).coerceIn(0f, maxPx) },
                     onDragStopped = {
-                        if (maxPx > 0f && offsetPx >= maxPx * 0.85f) onCommit()
+                        if (maxPx > 0f && offsetPx >= maxPx * COMMIT_AT) onCommit()
                         offsetPx = 0f
                     },
                 ),
