@@ -297,8 +297,8 @@ Short, dated record of choices made while building. Bigger, longer-lived decisio
   On this screen a covered drone is a wrong answer, so the map gets less area but nothing lies on top of it except zoom controls.
 - The command dock has a fixed place and its status line sits *above* the buttons, so a new status never moves a button under
   the pointer. Figma has the note below. Each fleet row reserves its command slot for the same reason.
-- A three-aircraft outage fits at 1440×900 in glove density with 56 dp targets, and a four-aircraft one fits on desktop. Both are
-  tested against unclipped bounds, because a scrolling rail would otherwise hide the overflow. With four aircraft in glove
+- A three-drone outage fits at 1440×900 in glove density with 56 dp targets, and a four-drone one fits on desktop. Both are
+  tested against unclipped bounds, because a scrolling rail would otherwise hide the overflow. With four drones in glove
   density all rows still show, but Dismiss and the details below them need a scroll.
 
 ### Map symbols informed by APP-6

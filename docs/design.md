@@ -34,7 +34,7 @@ in colour, line style, icon and words. Nothing needs action, so the headline rea
 1. The top bar shows *No link mm:ss*, and telemetry turns Stale with *Last seen mm:ss*.
 2. Positions become Estimated (Extrapolated in code, shown as Estimated), with rings that grow over time.
 3. The video panel freezes on the last frame, dimmed and labelled with its age.
-4. At 30 s, one **grouped card** appears: "Link lost · 4 aircraft", with the time since contact.
+4. At 30 s, one **grouped card** appears: "Link lost · 4 drones", with the time since contact.
 5. The operator either acts on all drones (*All: Return home*) or drone by drone. A command given while the link is down **queues**, and if the link
    stays down past 20 s it **expires** rather than firing late.
 6. When the link returns, queued commands go out and Decisions offers **Retry** for anything that timed out.
