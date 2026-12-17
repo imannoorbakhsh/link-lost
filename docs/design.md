@@ -2,7 +2,7 @@
 
 > Desk assumptions, not user research. Everything below was written at a desk from the brief and general knowledge
 > of supervisory-control interfaces. No operators were interviewed or observed, and no data was collected.
-> Treat each statement as a hypothesis to test; `docs/field-test-notes.md` is the form for that.
+> Treat each statement as a hypothesis to test.
 
 ## Operator (assumed)
 
